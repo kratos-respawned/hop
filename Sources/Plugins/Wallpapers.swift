@@ -13,7 +13,7 @@ struct Wallpaper: Codable {
 
 final class WallpapersPlugin: Plugin, Page {
     let name = "Wallpapers"
-    let icon = tile("photo.on.rectangle.angled", .systemPurple)
+    let icon = tile("photo.on.rectangle.angled", Theme.accent)
     let placeholder = "Search Wallhaven"
     let actionName = "Set as Wallpaper"
     var hasPreview: Bool { true }
@@ -45,8 +45,8 @@ final class WallpapersPlugin: Plugin, Page {
         for feed in [bing, topThisWeek, anime] where isStale(feed) { fetch(feed) }
         refreshRedditLibrary()
         func rows(_ feed: String) -> [Item] {
-            if let error = feedErrors[feed], feeds[feed]?.isEmpty == true { return [Item(title: error, section: feed, icon: { tile("exclamationmark.triangle", .systemOrange) })] }
-            return feeds[feed].map { visibleRows($0, in: feed) } ?? [Item(title: "Loading…", section: feed, icon: { tile("hourglass", .systemGray) })]
+            if let error = feedErrors[feed], feeds[feed]?.isEmpty == true { return [Item(title: error, section: feed, icon: { tile("exclamationmark.triangle", Theme.accent) })] }
+            return feeds[feed].map { visibleRows($0, in: feed) } ?? [Item(title: "Loading…", section: feed, icon: { tile("hourglass", Theme.stone) })]
         }
         return rows(bing) + redditRows() + rows(topThisWeek) + rows(anime) + savedRows()
     }
@@ -63,8 +63,8 @@ final class WallpapersPlugin: Plugin, Page {
         let why = """
             Reddit blocks apps from reading it, so Masks reads it every 8 hours in its agents mask, which is signed in to Reddit, and saves the posts for Hop. Its job is called \(RedditLibrary.cron) and needs Masks to be open.
             """
-        return Item(title: problem, preview: .rich(NSAttributedString(string: why, attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.labelColor])),
-                    section: section, icon: { tile("exclamationmark.triangle", .systemOrange) })
+        return Item(title: problem, preview: .rich(NSAttributedString(string: why, attributes: [.font: Theme.font(13), .foregroundColor: Theme.text])),
+                    section: section, icon: { tile("exclamationmark.triangle", Theme.accent) })
     }
 
     private func refreshRedditLibrary() {
@@ -88,17 +88,17 @@ final class WallpapersPlugin: Plugin, Page {
                     """
                 return rows.isEmpty ? [Item(title: "Nothing on Reddit for \(text)",
                                             subtitle: "\(count) wallpapers in the library",
-                                            preview: .rich(NSAttributedString(string: why, attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.labelColor])),
-                                            section: feed, icon: { tile("photo", .systemGray) })] : rows
+                                            preview: .rich(NSAttributedString(string: why, attributes: [.font: Theme.font(13), .foregroundColor: Theme.text])),
+                                            section: feed, icon: { tile("photo", Theme.stone) })] : rows
             }
             guard let found = feeds[feed] else {
                 if fetchedAt[feed] == nil {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [self] in if wanted == text && fetchedAt[feed] == nil { fetch(feed, query: text) } }
                 }
-                return [Item(title: "Searching \(source) for \(text)…", section: feed, icon: { tile("magnifyingglass", .systemGray) })]
+                return [Item(title: "Searching \(source) for \(text)…", section: feed, icon: { tile("magnifyingglass", Theme.stone) })]
             }
             let rows = visibleRows(found, in: feed)
-            return rows.isEmpty ? [Item(title: "Nothing on \(source) for \(text)", subtitle: feedErrors[feed] ?? "", section: feed, icon: { tile("photo", .systemGray) })] : rows
+            return rows.isEmpty ? [Item(title: "Nothing on \(source) for \(text)", subtitle: feedErrors[feed] ?? "", section: feed, icon: { tile("photo", Theme.stone) })] : rows
         }
         let found = groups.filter { $0.contains { $0.run != nil } }
         let empty = groups.filter { !$0.contains { $0.run != nil } }
@@ -117,7 +117,7 @@ final class WallpapersPlugin: Plugin, Page {
         let picture = pictures[wallpaper.id]
         let state = downloading == wallpaper.id ? "Downloading…" : failures[wallpaper.id] ?? wallpaper.detail
         return Item(title: wallpaper.title, subtitle: state, badge: wallpaper.size, preview: .rich(preview(of: wallpaper, picture: picture)),
-                    section: section, opens: self, icon: { picture.map(framed) ?? tile("photo", .systemPurple) },
+                    section: section, opens: self, icon: { picture.map(framed) ?? tile("photo", Theme.accent) },
                     run: { [self] in apply(wallpaper) })
     }
 
@@ -138,7 +138,7 @@ final class WallpapersPlugin: Plugin, Page {
         return files.map { file in
             let icon = savedIcons[file.path]
             return Item(title: file.deletingPathExtension().lastPathComponent, subtitle: "~/Pictures/Hop Wallpapers", preview: .image(file),
-                        section: "Saved · \(files.count)", opens: self, icon: { icon ?? tile("photo", .systemGray) },
+                        section: "Saved · \(files.count)", opens: self, icon: { icon ?? tile("photo", Theme.stone) },
                         run: { [self] in setWallpaper(file) })
         }
     }
@@ -152,9 +152,9 @@ final class WallpapersPlugin: Plugin, Page {
             page.append(NSAttributedString(attachment: attachment))
             page.append(NSAttributedString(string: "\n\n"))
         }
-        page.append(NSAttributedString(string: wallpaper.title + "\n", attributes: [.font: NSFont.systemFont(ofSize: 16, weight: .semibold), .foregroundColor: NSColor.labelColor]))
+        page.append(NSAttributedString(string: wallpaper.title + "\n", attributes: [.font: Theme.font(16, weight: .semibold), .foregroundColor: Theme.text]))
         page.append(NSAttributedString(string: "\(wallpaper.size) · \(wallpaper.detail)\n\nEnter downloads the full image and sets it on every screen.",
-                                       attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.secondaryLabelColor]))
+                                       attributes: [.font: Theme.font(13), .foregroundColor: Theme.muted]))
         return page
     }
 

@@ -16,7 +16,7 @@ enum Clip: Codable, Equatable {
 
 final class ClipboardPlugin: Plugin, Page {
     let name = "Clipboard History"
-    let icon = tile("doc.on.clipboard.fill", .systemPurple)
+    let icon = tile("doc.on.clipboard.fill", Theme.accent)
     let placeholder = "Search clipboard history"
     let actionName = "Copy"
     let hasPreview = true
@@ -53,7 +53,6 @@ final class ClipboardPlugin: Plugin, Page {
                 if sealed == nil { save() }
                 let timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.poll() }
                 timer.tolerance = 0.2
-                for case .image(let file, _, _, _) in history { makeThumbnail(file) }
             }
         }
     }
@@ -77,7 +76,7 @@ final class ClipboardPlugin: Plugin, Page {
             return Item(title: text.prefix(300).split(whereSeparator: \.isWhitespace).joined(separator: " "),
                         subtitle: lines > 1 ? "\(lines) lines" : "\(text.count) characters",
                         badge: isLink ? "Link" : "Text", preview: .text(text), commandAction: "Paste", commandRun: { [self] in paste(clip) }, remove: { [self] in forget(clip) },
-                        icon: { isLink ? tile("link", .systemBlue) : tile("text.alignleft", .systemGray) }, run: { [self] in copy(clip) })
+                        icon: { isLink ? tile("link", Theme.accent) : tile("text.alignleft", Theme.stone) }, run: { [self] in copy(clip) })
         case .image(let file, let width, let height, let bytes):
             return Item(title: "Image", subtitle: "\(width)×\(height) · \(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file))",
                         badge: "Image", preview: .image(imagesDir.appendingPathComponent(file)), commandAction: "Paste", commandRun: { [self] in paste(clip) }, remove: { [self] in forget(clip) },
@@ -155,7 +154,7 @@ final class ClipboardPlugin: Plugin, Page {
     private func rowIcon(_ file: String) -> NSImage? {
         if let ready = thumbnails[file] { return ready }
         makeThumbnail(file)
-        return tile("photo", .systemGray)
+        return tile("photo", Theme.stone)
     }
 
     private func makeThumbnail(_ file: String) {

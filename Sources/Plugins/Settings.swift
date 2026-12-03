@@ -39,7 +39,7 @@ struct Setting {
 
 final class SettingsPlugin: Plugin, Page {
     let name = "Settings"
-    let icon = tile("gearshape.fill", .systemGray)
+    let icon = tile("gearshape.fill", Theme.stone)
     let placeholder = "Search settings"
     let actionName = "Switch"
     var hasPreview: Bool { true }
@@ -54,9 +54,9 @@ final class SettingsPlugin: Plugin, Page {
         [shortcutRow, AIEngine.settingRow(opens: self)].filter { query.isEmpty || fuzzyScore(query, $0.title) != nil } + Setting.all.filter { query.isEmpty || fuzzyScore(query, $0.title) != nil }.map { setting in
             let on = setting.isOn
             return Item(title: setting.title, subtitle: setting.detail, badge: on ? "On" : "Off", action: on ? "Turn Off" : "Turn On",
-                        preview: .rich(NSAttributedString(string: setting.detail, attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.labelColor])),
+                        preview: .rich(NSAttributedString(string: setting.detail, attributes: [.font: Theme.font(13), .foregroundColor: Theme.text])),
                         section: setting.section, opens: self,
-                        icon: { tile(on ? "checkmark.circle.fill" : "circle", on ? .systemGreen : .systemGray) },
+                        icon: { tile(on ? "checkmark.circle.fill" : "circle", on ? Theme.green : Theme.stone) },
                         run: { UserDefaults.standard.set(!on, forKey: setting.key) })
         }
     }
@@ -67,8 +67,8 @@ final class SettingsPlugin: Plugin, Page {
         let spotlight = "To use ⌘ Space, first turn off Spotlight's shortcut in System Settings, Keyboard, Keyboard Shortcuts, Spotlight."
         return Item(title: recording ? "Press the new shortcut" : "Shortcut to open Hop",
                     subtitle: recording ? "Esc cancels" : detail, badge: recording ? "" : shortcut, action: "Change",
-                    preview: .rich(NSAttributedString(string: detail + "\n\n" + spotlight, attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.labelColor])),
-                    section: "General", opens: self, icon: { tile("keyboard", .systemBlue) }, run: { [self] in record() })
+                    preview: .rich(NSAttributedString(string: detail + "\n\n" + spotlight, attributes: [.font: Theme.font(13), .foregroundColor: Theme.text])),
+                    section: "General", opens: self, icon: { tile("keyboard", Theme.accent) }, run: { [self] in record() })
     }
 
     private func record() {

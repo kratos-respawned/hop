@@ -36,7 +36,7 @@ final class AppsPlugin: Plugin, SearchProvider {
 
     private func item(for app: App) -> Item {
         Item(title: app.name, badge: "Application", action: "Open Application", section: "Applications",
-                    icon: { NSWorkspace.shared.icon(forFile: app.path) }) { [self] in
+                    icon: { fileIcon(app.path) }) { [self] in
             launches[app.path, default: 0] += 1
             UserDefaults.standard.set(launches, forKey: "launches")
             NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: app.path), configuration: .init())

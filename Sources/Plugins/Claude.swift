@@ -46,7 +46,7 @@ enum ClaudeSessions {
 
 final class ClaudePlugin: Plugin, Page {
     let name = "Claude Manager"
-    let icon = tile("sparkles", .systemOrange)
+    let icon = tile("sparkles", Theme.accent)
     let placeholder = "Search Claude sessions"
     let actionName = "Caffeinate"
     private let keepAwake = KeepAwake()
@@ -90,8 +90,8 @@ final class ClaudePlugin: Plugin, Page {
         let isCaffeinated = caffeinated[session.pid] != nil
         let folder = session.cwd.replacingOccurrences(of: NSHomeDirectory(), with: "~")
         let subagentsText = subagents == 0 ? nil : "\(subagents) subagent\(subagents == 1 ? "" : "s") working"
-        let statusIcon = isCaffeinated ? tile("cup.and.saucer.fill", .systemBrown)
-            : session.isWorking ? tile("bolt.fill", .systemOrange) : tile("moon.zzz.fill", .systemGray)
+        let statusIcon = isCaffeinated ? tile("cup.and.saucer.fill", Theme.stone)
+            : session.isWorking ? tile("bolt.fill", Theme.accent) : tile("moon.zzz.fill", Theme.stone)
         var item = Item(title: session.title, subtitle: [folder, subagentsText].compactMap { $0 }.joined(separator: " · "),
                         badge: isCaffeinated ? "Caffeinated" : session.isWorking ? "Working" : "Idle",
                         action: "Nothing to caffeinate", section: "Claude Sessions", icon: { statusIcon })

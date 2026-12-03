@@ -143,7 +143,7 @@ enum PortTable {
 
 final class PortPlugin: Plugin, Page {
     let name = "Port Manager"
-    let icon = tile("network", .systemIndigo)
+    let icon = tile("network", Theme.accent)
     let placeholder = "Search ports, folders and commands"
     let actionName = "Show Actions"
     private let nextSection = "Next servers"
@@ -224,8 +224,8 @@ final class PortPlugin: Plugin, Page {
         let place = listener.isDocker ? nil : listener.folder.map { isFolderGone ? "deleted folder" : shortPath($0) }
         let command = listener.isDocker ? listener.container ?? "\(listener.command), not a container" : listener.command
         let appIcon = listener.appPath.map { NSWorkspace.shared.icon(forFile: $0) }
-        let color: NSColor = isFolderGone ? .systemRed : section == otherSection || section == appsSection ? .systemGray
-            : section == nodeSection ? .systemGreen : .systemIndigo
+        let color: NSColor = isFolderGone ? Theme.red : section == otherSection || section == appsSection ? Theme.stone
+            : section == nodeSection ? Theme.green : Theme.accent
         let symbol = listener.isDocker ? "shippingbox" : section == nextSection ? "globe" : "server.rack"
         return Item(title: "\(listener.port)", subtitle: ([command] + [place].compactMap { $0 }).joined(separator: " · "),
                     badge: "pid \(listener.pid)", section: section, opens: PortActions(listener: listener, manager: self),
@@ -235,7 +235,7 @@ final class PortPlugin: Plugin, Page {
 
 final class PortActions: Page {
     let name: String
-    let icon = tile("network", .systemIndigo)
+    let icon = tile("network", Theme.accent)
     let placeholder = "Search actions"
     let actionName = "Run"
     private let listener: Listener
@@ -254,24 +254,24 @@ final class PortActions: Page {
         let others = listener.starters.count - 1
         let stopsWhat = others > 0 ? "pid \(listener.pid) and the \(others) process\(others == 1 ? "" : "es") that started it" : "pid \(listener.pid)"
         let open = Item(title: "Open localhost:\(listener.port)", subtitle: "In your browser", action: "Open", section: section,
-                        icon: { tile("safari", .systemBlue) }, run: { NSWorkspace.shared.open(url) })
+                        icon: { tile("safari", Theme.accent) }, run: { NSWorkspace.shared.open(url) })
         if listener.isDocker {
             guard let container = listener.container else { return [open] }
             let stop = Item(title: "Stop container \(container)", subtitle: "docker stop, the container keeps its data", action: "Stop",
-                            section: section, opens: manager, icon: { tile("stop.fill", .systemOrange) },
+                            section: section, opens: manager, icon: { tile("stop.fill", Theme.accent) },
                             run: { [manager] in PortTable.stopContainer(container); manager.refreshSoon() })
             return [open, stop].filter { query.isEmpty || fuzzyScore(query, $0.title) != nil }
         }
         var items = [
             open,
             Item(title: "Stop \(listener.command)", subtitle: "Like Ctrl+C, stops \(stopsWhat)", action: "Stop", section: section,
-                 opens: manager, icon: { tile("stop.fill", .systemOrange) }, run: { [manager] in self.stop(SIGTERM, then: manager) }),
+                 opens: manager, icon: { tile("stop.fill", Theme.accent) }, run: { [manager] in self.stop(SIGTERM, then: manager) }),
             Item(title: "Force stop", subtitle: "SIGKILL, for a server that ignores Stop", action: "Force Stop", section: section,
-                 opens: manager, icon: { tile("bolt.fill", .systemRed) }, run: { [manager] in self.stop(SIGKILL, then: manager) }),
+                 opens: manager, icon: { tile("bolt.fill", Theme.red) }, run: { [manager] in self.stop(SIGKILL, then: manager) }),
         ]
         if let folder = listener.folder, FileManager.default.fileExists(atPath: folder) {
             items.append(Item(title: "Show folder in Finder", subtitle: shortPath(folder), action: "Show", section: section,
-                              icon: { tile("folder", .systemBlue) }, run: { NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: folder) }))
+                              icon: { tile("folder", Theme.accent) }, run: { NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: folder) }))
         }
         return items.filter { query.isEmpty || fuzzyScore(query, $0.title) != nil }
     }

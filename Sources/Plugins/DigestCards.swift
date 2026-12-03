@@ -4,12 +4,11 @@ enum DigestCard {
     static let width: CGFloat = 370
 
     static func header(title: String, subreddit: String, symbol: String, color: NSColor, upvotes: Int, comments: Int, buzz: Int) -> NSImage {
-        let titleFont = NSFont.systemFont(ofSize: 17, weight: .bold)
+        let titleFont = Theme.font(17, weight: .bold)
         let titleHeight = ceil(height(of: title, font: titleFont, width: width - 36))
         return NSImage(size: NSSize(width: width, height: titleHeight + 92), flipped: true) { rect in
-            let shape = NSBezierPath(roundedRect: rect, xRadius: 12, yRadius: 12)
-            NSGradient(starting: color, ending: color.blended(withFraction: 0.45, of: .black) ?? color)?.draw(in: shape, angle: 90)
-            shape.addClip()
+            color.setFill()
+            rect.fill()
             draw(symbol, size: 74, color: .white.withAlphaComponent(0.16), at: NSPoint(x: rect.maxX - 92, y: 4))
             chip("r/\(subreddit)", at: NSPoint(x: 16, y: 14))
             (title as NSString).draw(with: NSRect(x: 18, y: 44, width: width - 36, height: titleHeight), options: .usesLineFragmentOrigin,
@@ -19,15 +18,15 @@ enum DigestCard {
             for (glyph, number) in [("arrow.up", upvotes), ("bubble.left", comments)] {
                 draw(glyph, size: 11, color: .white.withAlphaComponent(0.85), at: NSPoint(x: x, y: statsY + 2))
                 let text = number.formatted() as NSString
-                let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 12, weight: .semibold), .foregroundColor: NSColor.white]
+                let attributes: [NSAttributedString.Key: Any] = [.font: Theme.font(12, weight: .semibold), .foregroundColor: NSColor.white]
                 text.draw(at: NSPoint(x: x + 17, y: statsY), withAttributes: attributes)
                 x += 17 + text.size(withAttributes: attributes).width + 16
             }
-            ("Buzz" as NSString).draw(at: NSPoint(x: rect.maxX - 104, y: statsY), withAttributes: [.font: NSFont.systemFont(ofSize: 11, weight: .medium),
+            ("Buzz" as NSString).draw(at: NSPoint(x: rect.maxX - 104, y: statsY), withAttributes: [.font: Theme.font(11, weight: .medium),
                                                                                                     .foregroundColor: NSColor.white.withAlphaComponent(0.8)])
             for dot in 0..<5 {
                 NSColor.white.withAlphaComponent(dot < buzz ? 0.95 : 0.3).setFill()
-                NSBezierPath(ovalIn: NSRect(x: rect.maxX - 70 + CGFloat(dot) * 11, y: statsY + 4, width: 7, height: 7)).fill()
+                NSRect(x: rect.maxX - 70 + CGFloat(dot) * 11, y: statsY + 4, width: 7, height: 7).fill()
             }
             return true
         }
@@ -45,15 +44,14 @@ enum DigestCard {
     }
 
     private static let inner = width - 28
-    private static let small = NSFont.systemFont(ofSize: 12)
-    private static let heading = NSFont.systemFont(ofSize: 12, weight: .semibold)
+    private static let small = Theme.font(12)
+    private static let heading = Theme.font(12, weight: .semibold)
 
     private static func panel(height: CGFloat, title: String, draw body: @escaping (_ top: CGFloat) -> Void) -> NSImage {
         let top: CGFloat = title.isEmpty ? 14 : 38
         return NSImage(size: NSSize(width: width, height: top + height + 14), flipped: true) { rect in
-            NSColor.labelColor.withAlphaComponent(0.07).setFill()
-            NSBezierPath(roundedRect: rect, xRadius: 12, yRadius: 12).fill()
-            line(title.uppercased(), in: NSRect(x: 14, y: 14, width: inner, height: 16), font: .systemFont(ofSize: 10.5, weight: .bold), color: .secondaryLabelColor)
+            box(rect)
+            line(title.uppercased(), in: NSRect(x: 14, y: 14, width: inner, height: 16), font: Theme.font(10.5, weight: .bold), color: Theme.muted)
             body(top)
             return true
         }
@@ -64,15 +62,14 @@ enum DigestCard {
         return panel(height: CGFloat(items.count) * 26 - 6, title: title) { top in
             for (index, item) in items.enumerated() {
                 let y = top + CGFloat(index) * 26
-                line(item.label, in: NSRect(x: 14, y: y + 2, width: 104, height: 16), font: small, color: .labelColor)
+                line(item.label, in: NSRect(x: 14, y: y + 2, width: 104, height: 16), font: small, color: Theme.text)
                 let track = NSRect(x: 124, y: y + 3, width: inner - 110 - 58, height: 14)
-                NSColor.labelColor.withAlphaComponent(0.08).setFill()
-                NSBezierPath(roundedRect: track, xRadius: 4, yRadius: 4).fill()
+                Theme.border.setFill()
+                track.fill()
                 color.setFill()
-                NSBezierPath(roundedRect: NSRect(x: track.minX, y: track.minY, width: max(track.width * abs(item.number) / largest, 4), height: track.height),
-                             xRadius: 4, yRadius: 4).fill()
+                NSRect(x: track.minX, y: track.minY, width: max(track.width * abs(item.number) / largest, 4), height: track.height).fill()
                 line(item.number.formatted(.number.notation(.compactName).precision(.significantDigits(1...3))),
-                     in: NSRect(x: track.maxX + 8, y: y + 1, width: 50, height: 18), font: .systemFont(ofSize: 12, weight: .bold), color: .labelColor)
+                     in: NSRect(x: track.maxX + 8, y: y + 1, width: 50, height: 18), font: Theme.font(12, weight: .bold), color: Theme.text)
             }
         }
     }
@@ -83,13 +80,13 @@ enum DigestCard {
             var y = top
             for (index, item) in items.enumerated() {
                 color.setFill()
-                NSBezierPath(ovalIn: NSRect(x: 14, y: y, width: 20, height: 20)).fill()
+                NSRect(x: 14, y: y, width: 20, height: 20).fill()
                 let number = "\(index + 1)" as NSString
-                let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 11, weight: .bold), .foregroundColor: NSColor.white]
+                let attributes: [NSAttributedString.Key: Any] = [.font: Theme.font(11, weight: .bold), .foregroundColor: NSColor.white]
                 let size = number.size(withAttributes: attributes)
                 number.draw(at: NSPoint(x: 24 - size.width / 2, y: y + 10 - size.height / 2), withAttributes: attributes)
                 (item as NSString).draw(with: NSRect(x: 46, y: y + 2, width: inner - 32, height: heights[index]), options: .usesLineFragmentOrigin,
-                                        attributes: [.font: small, .foregroundColor: NSColor.labelColor])
+                                        attributes: [.font: small, .foregroundColor: Theme.text])
                 y += heights[index] + 10
             }
         }
@@ -97,21 +94,21 @@ enum DigestCard {
 
     private static func versus(left: String, right: String, _ items: [(label: String, side: String)], color: NSColor) -> NSImage {
         let column = (inner - 10) / 2
-        let sides = [(left, items.filter { $0.side != "right" }.map(\.label), color), (right, items.filter { $0.side == "right" }.map(\.label), NSColor.systemGray)]
+        let sides = [(left, items.filter { $0.side != "right" }.map(\.label), color), (right, items.filter { $0.side == "right" }.map(\.label), Theme.stone)]
         let heights = sides.map { side in side.1.map { ceil(height(of: $0, font: small, width: column - 30)) + 6 }.reduce(24, +) }
         return panel(height: (heights.max() ?? 0) + 8, title: "") { top in
             for (index, side) in sides.enumerated() {
                 let x = 14 + CGFloat(index) * (column + 10)
                 side.2.withAlphaComponent(0.14).setFill()
-                NSBezierPath(roundedRect: NSRect(x: x, y: top, width: column, height: heights[index] + 8), xRadius: 8, yRadius: 8).fill()
-                line(side.0, in: NSRect(x: x + 10, y: top + 8, width: column - 20, height: 16), font: heading, color: side.2 == color ? color : .secondaryLabelColor)
+                NSRect(x: x, y: top, width: column, height: heights[index] + 8).fill()
+                line(side.0, in: NSRect(x: x + 10, y: top + 8, width: column - 20, height: 16), font: heading, color: side.2 == color ? color : Theme.muted)
                 var y = top + 30
                 for item in side.1 {
                     let itemHeight = ceil(height(of: item, font: small, width: column - 30))
                     side.2.setFill()
-                    NSBezierPath(ovalIn: NSRect(x: x + 10, y: y + 5, width: 5, height: 5)).fill()
+                    NSRect(x: x + 10, y: y + 5, width: 5, height: 5).fill()
                     (item as NSString).draw(with: NSRect(x: x + 20, y: y, width: column - 30, height: itemHeight), options: .usesLineFragmentOrigin,
-                                            attributes: [.font: small, .foregroundColor: NSColor.labelColor])
+                                            attributes: [.font: small, .foregroundColor: Theme.text])
                     y += itemHeight + 6
                 }
             }
@@ -119,13 +116,13 @@ enum DigestCard {
     }
 
     private static func quote(_ text: String, by author: String, color: NSColor) -> NSImage {
-        let font = NSFontManager.shared.convert(NSFont.systemFont(ofSize: 14, weight: .medium), toHaveTrait: .italicFontMask)
+        let font = NSFontManager.shared.convert(Theme.font(14, weight: .medium), toHaveTrait: .italicFontMask)
         let textHeight = ceil(height(of: text, font: font, width: inner - 34))
         return panel(height: textHeight + (author.isEmpty ? 0 : 22), title: "") { top in
             draw("quote.opening", size: 18, color: color, at: NSPoint(x: 14, y: top))
             (text as NSString).draw(with: NSRect(x: 48, y: top, width: inner - 34, height: textHeight), options: .usesLineFragmentOrigin,
-                                    attributes: [.font: font, .foregroundColor: NSColor.labelColor])
-            line(author, in: NSRect(x: 48, y: top + textHeight + 6, width: inner - 34, height: 16), font: small, color: .secondaryLabelColor)
+                                    attributes: [.font: font, .foregroundColor: Theme.text])
+            line(author, in: NSRect(x: 48, y: top + textHeight + 6, width: inner - 34, height: 16), font: small, color: Theme.muted)
         }
     }
 
@@ -136,30 +133,29 @@ enum DigestCard {
         return NSImage(size: NSSize(width: width, height: CGFloat(rows) * (tileHeight + gap) - gap), flipped: true) { _ in
             for (index, figure) in figures.enumerated() {
                 let tile = NSRect(x: CGFloat(index % 3) * (tileWidth + gap), y: CGFloat(index / 3) * (tileHeight + gap), width: tileWidth, height: tileHeight)
-                NSColor.labelColor.withAlphaComponent(0.07).setFill()
-                NSBezierPath(roundedRect: tile, xRadius: 10, yRadius: 10).fill()
-                let trend: (String, NSColor)? = ["up": ("arrow.up.right", .systemGreen), "down": ("arrow.down.right", .systemRed)][figure.change]
+                box(tile)
+                let trend: (String, NSColor)? = ["up": ("arrow.up.right", Theme.green), "down": ("arrow.down.right", Theme.red)][figure.change]
                 if let trend { draw(trend.0, size: 11, color: trend.1, at: NSPoint(x: tile.maxX - 22, y: tile.minY + 11)) }
                 line(figure.label, in: NSRect(x: tile.minX + 11, y: tile.minY + 9, width: tile.width - 36, height: 16),
-                     font: .systemFont(ofSize: 11, weight: .medium), color: .secondaryLabelColor)
+                     font: Theme.font(11, weight: .medium), color: Theme.muted)
                 line(figure.value, in: NSRect(x: tile.minX + 11, y: tile.minY + 29, width: tile.width - 20, height: 26),
-                     font: .systemFont(ofSize: 19, weight: .bold), color: trend?.1 ?? .labelColor)
+                     font: Theme.font(19, weight: .bold), color: trend?.1 ?? Theme.text)
             }
             return true
         }
     }
 
     static func callout(_ text: String, symbol: String, color: NSColor) -> NSImage {
-        let font = NSFont.systemFont(ofSize: 13, weight: .medium)
+        let font = Theme.font(13, weight: .medium)
         let textHeight = ceil(height(of: text, font: font, width: width - 52))
         return NSImage(size: NSSize(width: width, height: textHeight + 22), flipped: true) { rect in
-            color.withAlphaComponent(0.14).setFill()
-            NSBezierPath(roundedRect: rect, xRadius: 10, yRadius: 10).fill()
+            color.withAlphaComponent(0.12).setFill()
+            rect.fill()
             color.setFill()
-            NSBezierPath(roundedRect: NSRect(x: 0, y: 0, width: 4, height: rect.height), xRadius: 2, yRadius: 2).fill()
+            NSRect(x: 0, y: 0, width: 2, height: rect.height).fill()
             draw(symbol, size: 13, color: color, at: NSPoint(x: 14, y: 12))
             (text as NSString).draw(with: NSRect(x: 38, y: 11, width: width - 52, height: textHeight), options: .usesLineFragmentOrigin,
-                                    attributes: [.font: font, .foregroundColor: NSColor.labelColor])
+                                    attributes: [.font: font, .foregroundColor: Theme.text])
             return true
         }
     }
@@ -167,20 +163,18 @@ enum DigestCard {
     static func split(_ sections: [(name: String, count: Int, color: NSColor)]) -> NSImage {
         let total = CGFloat(max(sections.map(\.count).reduce(0, +), 1))
         return NSImage(size: NSSize(width: width, height: 40), flipped: true) { _ in
-            NSBezierPath(roundedRect: NSRect(x: 0, y: 0, width: width, height: 10), xRadius: 5, yRadius: 5).addClip()
             var x: CGFloat = 0
             for section in sections {
                 section.color.setFill()
                 NSRect(x: x, y: 0, width: width * CGFloat(section.count) / total, height: 10).fill()
                 x += width * CGFloat(section.count) / total
             }
-            NSGraphicsContext.current?.cgContext.resetClip()
             x = 0
             for section in sections {
                 section.color.setFill()
-                NSBezierPath(ovalIn: NSRect(x: x, y: 24, width: 8, height: 8)).fill()
+                NSRect(x: x, y: 24, width: 8, height: 8).fill()
                 let label = "\(section.name) \(section.count)" as NSString
-                let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 11, weight: .medium), .foregroundColor: NSColor.secondaryLabelColor]
+                let attributes: [NSAttributedString.Key: Any] = [.font: Theme.font(11, weight: .medium), .foregroundColor: Theme.muted]
                 label.draw(at: NSPoint(x: x + 13, y: 20), withAttributes: attributes)
                 x += 13 + label.size(withAttributes: attributes).width + 16
             }
@@ -195,9 +189,9 @@ enum DigestCard {
         style.paragraphSpacing = 6
         let list = NSMutableAttributedString()
         for point in points {
-            list.append(NSAttributedString(string: "●\t", attributes: [.font: NSFont.systemFont(ofSize: 9), .foregroundColor: color, .paragraphStyle: style,
+            list.append(NSAttributedString(string: "■\t", attributes: [.font: Theme.font(9), .foregroundColor: color, .paragraphStyle: style,
                                                                       .baselineOffset: 2]))
-            list.append(NSAttributedString(string: point + "\n", attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.labelColor,
+            list.append(NSAttributedString(string: point + "\n", attributes: [.font: Theme.font(13), .foregroundColor: Theme.text,
                                                                                .paragraphStyle: style]))
         }
         return list
@@ -211,11 +205,18 @@ enum DigestCard {
     }
 
     private static func chip(_ text: String, at origin: NSPoint) {
-        let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 11, weight: .semibold), .foregroundColor: NSColor.white]
+        let attributes: [NSAttributedString.Key: Any] = [.font: Theme.font(11, weight: .semibold), .foregroundColor: NSColor.white]
         let size = (text as NSString).size(withAttributes: attributes)
         NSColor.white.withAlphaComponent(0.22).setFill()
-        NSBezierPath(roundedRect: NSRect(x: origin.x, y: origin.y, width: size.width + 16, height: 20), xRadius: 10, yRadius: 10).fill()
+        NSRect(x: origin.x, y: origin.y, width: size.width + 16, height: 20).fill()
         (text as NSString).draw(at: NSPoint(x: origin.x + 8, y: origin.y + (20 - size.height) / 2), withAttributes: attributes)
+    }
+
+    private static func box(_ rect: NSRect) {
+        Theme.surface.setFill()
+        rect.fill()
+        Theme.border.setStroke()
+        NSBezierPath(rect: rect.insetBy(dx: 0.5, dy: 0.5)).stroke()
     }
 
     private static func line(_ text: String, in rect: NSRect, font: NSFont, color: NSColor) {

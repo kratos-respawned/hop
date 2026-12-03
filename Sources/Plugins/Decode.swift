@@ -112,7 +112,7 @@ final class DecodePlugin: Plugin, SearchProvider {
     }
 
     private func copyItem(_ title: String, subtitle: String, badge: String, symbol: String, preview: String, copies: String? = nil) -> Item {
-        Item(title: title, subtitle: subtitle, badge: badge, action: "Copy", preview: .code(preview), icon: { tile(symbol, .systemMint) }) {
+        Item(title: title, subtitle: subtitle, badge: badge, action: "Copy", preview: .code(preview), icon: { tile(symbol, Theme.accent) }) {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(copies ?? title, forType: .string)
         }
@@ -123,7 +123,7 @@ func highlightedCode(_ text: String) -> NSAttributedString {
     let paragraph = NSMutableParagraphStyle()
     paragraph.lineSpacing = 3
     let result = NSMutableAttributedString(string: text, attributes: [
-        .font: NSFont.monospacedSystemFont(ofSize: 12.5, weight: .regular), .foregroundColor: NSColor.labelColor, .paragraphStyle: paragraph])
+        .font: Theme.font(12.5, weight: .regular), .foregroundColor: Theme.text, .paragraphStyle: paragraph])
     let whole = NSRange(location: 0, length: (text as NSString).length)
     for (pattern, color) in jsonColors {
         for match in pattern.matches(in: text, range: whole) { result.addAttribute(.foregroundColor, value: color, range: match.range(at: 1)) }
@@ -132,10 +132,10 @@ func highlightedCode(_ text: String) -> NSAttributedString {
 }
 
 private let jsonColors: [(NSRegularExpression, NSColor)] = [
-    (try! NSRegularExpression(pattern: #"(?:: |\[)\s*(-?\d[\d.eE+-]*|true|false|null)\b"#), .systemOrange),
-    (try! NSRegularExpression(pattern: #"^\s+(-?\d[\d.eE+-]*|true|false|null),?$"#, options: .anchorsMatchLines), .systemOrange),
-    (try! NSRegularExpression(pattern: #"("(?:[^"\\\n]|\\.)*")"#), .systemGreen),
-    (try! NSRegularExpression(pattern: #"("(?:[^"\\\n]|\\.)*")\s*:"#), .systemBlue),
-    (try! NSRegularExpression(pattern: #"(  // .*)$"#, options: .anchorsMatchLines), .secondaryLabelColor),
-    (try! NSRegularExpression(pattern: #"^(\S+(?: \S+)?)(?=\s{2,})"#, options: .anchorsMatchLines), .secondaryLabelColor),
+    (try! NSRegularExpression(pattern: #"(?:: |\[)\s*(-?\d[\d.eE+-]*|true|false|null)\b"#), Theme.accent),
+    (try! NSRegularExpression(pattern: #"^\s+(-?\d[\d.eE+-]*|true|false|null),?$"#, options: .anchorsMatchLines), Theme.accent),
+    (try! NSRegularExpression(pattern: #"("(?:[^"\\\n]|\\.)*")"#), Theme.green),
+    (try! NSRegularExpression(pattern: #"("(?:[^"\\\n]|\\.)*")\s*:"#), Theme.text),
+    (try! NSRegularExpression(pattern: #"(  // .*)$"#, options: .anchorsMatchLines), Theme.muted),
+    (try! NSRegularExpression(pattern: #"^(\S+(?: \S+)?)(?=\s{2,})"#, options: .anchorsMatchLines), Theme.muted),
 ]

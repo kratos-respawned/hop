@@ -191,9 +191,12 @@ final class ShareServer {
         case ("GET", "list") where mode.canList: list(request.query["path"] ?? "", on: connection)
         case ("GET", "file") where mode.canList: download(request.query["path"] ?? "", for: request, on: connection)
         case ("POST", "upload") where mode.canUpload: upload(request, body: body, on: connection)
+        case ("GET", "font"): reply(connection, 200, Self.font, type: "font/woff2")
         default: reply(connection, 404, "Not found")
         }
     }
+
+    private static let font = Bundle.main.url(forResource: "JetBrainsMono", withExtension: "woff2").flatMap { try? Data(contentsOf: $0) } ?? Data()
 
     private lazy var page: Data = {
         let settings = ["mode": mode.rawValue, "name": mode == .receive ? "Hop" : root.lastPathComponent]

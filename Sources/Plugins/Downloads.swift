@@ -4,7 +4,7 @@ import UserNotifications
 
 final class DownloadsPage: Page {
     let name = "Downloads"
-    let icon = tile("arrow.down.circle.fill", .systemRed)
+    let icon = tile("arrow.down.circle.fill", Theme.red)
     let placeholder = "Search downloads"
     let actionName = "Show in Finder"
     fileprivate weak var plugin: DownloadsPlugin?
@@ -14,7 +14,7 @@ final class DownloadsPage: Page {
 
 final class QualityPage: Page {
     let name: String
-    let icon = tile("slider.horizontal.3", .systemRed)
+    let icon = tile("slider.horizontal.3", Theme.red)
     let placeholder: String
     let actionName = "Download"
     private let rows: () -> [Item]
@@ -153,7 +153,7 @@ final class DownloadsPlugin: Plugin, SearchProvider, LinkOpener {
             let title = kind == .video ? "Video" : kind == .audio ? "Audio" : "Video, \(kind.rawValue.lowercased())"
             return Item(title: title, action: "Choose Quality", preview: .rich(page(for: info, youTube: youTubeID(url) != nil, explaining: explanations[kind] ?? "")),
                         section: "Download to ~/Downloads", opens: QualityPage(name: title) { [self] in qualityRows(text, kind: kind) },
-                        icon: { tile(kind == .audio ? "music.note" : "arrow.down", .systemRed) })
+                        icon: { tile(kind == .audio ? "music.note" : "arrow.down", Theme.red) })
         }
     }
 
@@ -169,11 +169,11 @@ final class DownloadsPlugin: Plugin, SearchProvider, LinkOpener {
         }
         var rows = choices.enumerated().map { index, quality in
             Item(title: quality.label, subtitle: quality.detail, badge: kind == .audio || index > 0 ? "" : "Recommended", action: "Download",
-                 opens: downloadsPage, icon: { tile(kind == .audio ? "music.note" : "film", .systemRed) },
+                 opens: downloadsPage, icon: { tile(kind == .audio ? "music.note" : "film", Theme.red) },
                  run: { [self] in start(link, kind: kind, quality: quality) })
         }
         if kind != .audio && details[link]?.isFetching != false {
-            rows.append(Item(title: "Fetching the other qualities…", icon: { tile("hourglass", .systemGray) }))
+            rows.append(Item(title: "Fetching the other qualities…", icon: { tile("hourglass", Theme.stone) }))
         }
         return rows
     }
@@ -197,7 +197,7 @@ final class DownloadsPlugin: Plugin, SearchProvider, LinkOpener {
 
     fileprivate func downloadRows(matching query: String) -> [Item] {
         guard !downloads.isEmpty else {
-            return [Item(title: "No downloads yet", subtitle: "Paste a YouTube, Instagram or X link into the search", icon: { tile("arrow.down.circle", .systemGray) })]
+            return [Item(title: "No downloads yet", subtitle: "Paste a YouTube, Instagram or X link into the search", icon: { tile("arrow.down.circle", Theme.stone) })]
         }
         return downloads.reversed().filter { query.isEmpty || fuzzyScore(query, $0.title) != nil }.map { download in
             let running = download.process?.isRunning == true
@@ -205,7 +205,7 @@ final class DownloadsPlugin: Plugin, SearchProvider, LinkOpener {
             return Item(title: download.title, subtitle: "\(download.kind.rawValue) \(download.quality) · \(state)", badge: running ? download.progress.components(separatedBy: " ").first ?? "" : "",
                         action: running ? "Stop" : download.file == nil ? "" : "Show in Finder", opens: running ? downloadsPage : nil,
                         icon: { tile(download.failure != nil ? "exclamationmark.triangle" : download.file == nil ? "arrow.down.circle" : "checkmark.circle.fill",
-                                     download.failure != nil ? .systemOrange : download.file == nil ? .systemBlue : .systemGreen) },
+                                     download.failure != nil ? Theme.accent : download.file == nil ? Theme.accent : Theme.green) },
                         run: { [self] in
                             if running { download.process?.terminate(); download.failure = "Stopped"; changed() }
                             else if let file = download.file { NSWorkspace.shared.activateFileViewerSelecting([file]) }
@@ -294,17 +294,17 @@ final class DownloadsPlugin: Plugin, SearchProvider, LinkOpener {
         }
         let waited = Int(-info.asked.timeIntervalSinceNow)
         let title = !info.title.isEmpty ? info.title : info.failure != nil ? "Couldn't fetch the video details" : "Fetching video details… \(waited)s"
-        page.append(NSAttributedString(string: title + "\n", attributes: [.font: NSFont.systemFont(ofSize: 17, weight: .semibold), .foregroundColor: NSColor.labelColor]))
+        page.append(NSAttributedString(string: title + "\n", attributes: [.font: Theme.font(17, weight: .semibold), .foregroundColor: Theme.text]))
         let meta = info.failure.map { "\($0). Downloading may still work, at the best quality up to 1080p." }
             ?? [info.channel, info.duration].filter { !$0.isEmpty }.joined(separator: " · ")
-        if !meta.isEmpty { page.append(NSAttributedString(string: meta + "\n", attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.secondaryLabelColor])) }
+        if !meta.isEmpty { page.append(NSAttributedString(string: meta + "\n", attributes: [.font: Theme.font(13), .foregroundColor: Theme.muted])) }
         if youTube {
             let sponsors = info.sponsorSeconds.map { $0 < 1 ? "SponsorBlock: no sponsor segments reported" : "SponsorBlock: \(minutes($0)) of sponsors and self-promo" }
                 ?? "SponsorBlock: checking…"
-            page.append(NSAttributedString(string: "\n" + sponsors, attributes: [.font: NSFont.systemFont(ofSize: 13, weight: .medium),
-                                                                                  .foregroundColor: (info.sponsorSeconds ?? 0) >= 1 ? NSColor.systemOrange : NSColor.secondaryLabelColor]))
+            page.append(NSAttributedString(string: "\n" + sponsors, attributes: [.font: Theme.font(13, weight: .medium),
+                                                                                  .foregroundColor: (info.sponsorSeconds ?? 0) >= 1 ? Theme.accent : Theme.muted]))
         }
-        page.append(NSAttributedString(string: "\n\n" + choice, attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.labelColor]))
+        page.append(NSAttributedString(string: "\n\n" + choice, attributes: [.font: Theme.font(13), .foregroundColor: Theme.text]))
         return page
     }
 
