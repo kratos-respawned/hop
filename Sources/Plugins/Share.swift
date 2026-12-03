@@ -2,9 +2,10 @@ import AppKit
 import CoreImage
 import UniformTypeIdentifiers
 
-final class SharePlugin: Plugin, Page {
+final class SharePlugin: Plugin, Page, LinkOpener {
     let name = "Share Files"
-    let icon = tile("wifi", .systemTeal)
+    let linkName = "share"
+    let icon = tile("wifi", Theme.accent)
     let placeholder = "Search sharing"
     let actionName = "Start"
     var hasPreview: Bool { true }
@@ -14,11 +15,21 @@ final class SharePlugin: Plugin, Page {
     private var notice = ""
     private var qr: (link: String, image: NSImage?) = ("", nil)
     private let inbox = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0].appendingPathComponent("Hop Inbox")
+    private let shelfCopies = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("Hop/Shelf")
+    private let shelf: ShelfPlugin
+
+    init(shelf: ShelfPlugin) {
+        self.shelf = shelf
+    }
 
     func register(in hop: PluginRegistry) {
         hop.add(page: self)
+        hop.add(link: self)
         SecureLink.followNetwork()
     }
+
+    /// hop://share opens this page with the shelf offered first; sharing still waits for the user to press Enter.
+    func page(for link: URLComponents) -> Page? { self }
 
     private var link: String {
         guard let server, server.port != 0 else { return "" }
@@ -31,19 +42,60 @@ final class SharePlugin: Plugin, Page {
     }
 
     private var startRows: [Item] {
-        let notice = notice.isEmpty ? [] : [Item(title: notice, preview: .rich(text([notice])), section: "Start sharing", icon: { tile("info.circle.fill", .systemOrange) })]
-        return notice + [
+        let notice = notice.isEmpty ? [] : [Item(title: notice, preview: .rich(text([notice])), section: "Start sharing", icon: { tile("info.circle.fill", Theme.accent) })]
+        return notice + shelfRow + [
             Item(title: "Receive files", subtitle: "Phones and laptops send files into Downloads/Hop Inbox", action: "Start",
                  preview: .rich(text(["Receive files", "Devices on your Wi-Fi send files into Downloads/Hop Inbox. They can't see anything on this Mac."])),
-                 section: "Start sharing", opens: self, icon: { tile("square.and.arrow.down.fill", .systemTeal) },
+                 section: "Start sharing", opens: self, icon: { tile("square.and.arrow.down.fill", Theme.accent) },
                  run: { [self] in start(.receive, in: inbox) }),
             Item(title: "Share a folder", subtitle: "Others can browse and download, not change anything", action: "Choose Folder",
                  preview: .rich(text(["Share a folder", "Devices on your Wi-Fi can browse the folder you pick and download from it. They can't add, change or delete anything."])),
-                 section: "Start sharing", icon: { tile("folder.fill", .systemBlue) }, run: { [self] in chooseFolder(.share) }),
+                 section: "Start sharing", icon: { tile("folder.fill", Theme.accent) }, run: { [self] in chooseFolder(.share) }),
             Item(title: "Share and receive in a folder", subtitle: "Others can browse, download and add files", action: "Choose Folder",
                  preview: .rich(text(["Share and receive in a folder", "Devices on your Wi-Fi can browse the folder you pick, download from it and add files to it. They can't change or delete anything."])),
-                 section: "Start sharing", icon: { tile("arrow.up.arrow.down", .systemIndigo) }, run: { [self] in chooseFolder(.both) }),
+                 section: "Start sharing", icon: { tile("arrow.up.arrow.down", Theme.accent) }, run: { [self] in chooseFolder(.both) }),
         ]
+    }
+
+    private var shelfRow: [Item] {
+        let files = shelf.files.filter { FileManager.default.fileExists(atPath: $0.path) }
+        guard !files.isEmpty else { return [] }
+        let count = files.count == 1 ? "1 file" : "\(files.count) files"
+        return [Item(title: "Share the AirDrop shelf", subtitle: "\(count), others can download them, not change anything", action: "Share",
+                     preview: .rich(text(["Share the AirDrop shelf", "Devices on your Wi-Fi can download the \(count) on the shelf. They can't see anything else on this Mac."])),
+                     section: "Start sharing", opens: self, icon: { tile("square.and.arrow.up.on.square.fill", Theme.accent) },
+                     run: { [self] in shareShelf(files) })]
+    }
+
+    // The server shares one folder and refuses links that lead outside it, so the shelf goes in as clones,
+    // which take no extra space on APFS.
+    private func shareShelf(_ files: [URL]) {
+        let folder = shelfCopies
+        DispatchQueue.global(qos: .userInitiated).async { [self] in
+            try? FileManager.default.removeItem(at: folder)
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            var taken = Set<String>()
+            for file in files {
+                let name = Self.freeName(file.lastPathComponent, taken: &taken)
+                let copy = folder.appendingPathComponent(name)
+                if clonefile(file.path, copy.path, 0) != 0 { try? FileManager.default.copyItem(at: file, to: copy) }
+            }
+            DispatchQueue.main.async { [self] in
+                if server != nil { stop() }
+                start(.share, in: folder)
+            }
+        }
+    }
+
+    private static func freeName(_ name: String, taken: inout Set<String>) -> String {
+        let base = (name as NSString).deletingPathExtension, ext = (name as NSString).pathExtension
+        var candidate = name, number = 2
+        while taken.contains(candidate) {
+            candidate = base + " \(number)" + (ext.isEmpty ? "" : "." + ext)
+            number += 1
+        }
+        taken.insert(candidate)
+        return candidate
     }
 
     private func runningRows(_ server: ShareServer) -> [Item] {
@@ -53,16 +105,16 @@ final class SharePlugin: Plugin, Page {
         case .share: "Sharing \(folder)"
         case .both: "Sharing and receiving in \(folder)"
         }
-        guard !link.isEmpty else { return [Item(title: "Starting…", section: "Sharing now", icon: { tile("wifi", .systemTeal) })] }
+        guard !link.isEmpty else { return [Item(title: "Starting…", section: "Sharing now", icon: { tile("wifi", Theme.accent) })] }
         let preview = Preview.rich(linkPreview(server))
         return [
             Item(title: title, subtitle: link, badge: "Live", action: "Copy Link", preview: preview, section: "Sharing now", opens: self,
-                 icon: { tile("wifi", .systemTeal) }, run: { [self] in
+                 icon: { tile("wifi", Theme.accent) }, run: { [self] in
                      NSPasteboard.general.clearContents()
                      NSPasteboard.general.setString(link, forType: .string)
                  }),
             Item(title: "Stop sharing", subtitle: "The link stops working right away", action: "Stop", preview: preview, section: "Sharing now",
-                 opens: self, icon: { tile("stop.fill", .systemRed) }, run: { [self] in stop() }),
+                 opens: self, icon: { tile("stop.fill", Theme.red) }, run: { [self] in stop() }),
         ]
     }
 
@@ -83,7 +135,7 @@ final class SharePlugin: Plugin, Page {
             let isImage = UTType(filenameExtension: file.pathExtension)?.conforms(to: .image) == true
             return Item(title: title, subtitle: "\(amount) · \(transfer.device) · \(when)", action: exists ? "Show in Finder" : "",
                         preview: exists && isImage ? .image(file) : nil, section: "Activity",
-                        icon: { exists ? NSWorkspace.shared.icon(forFile: file.path) : tile("exclamationmark.triangle.fill", .systemOrange) },
+                        icon: { exists ? NSWorkspace.shared.icon(forFile: file.path) : tile("exclamationmark.triangle.fill", Theme.accent) },
                         run: exists ? { NSWorkspace.shared.activateFileViewerSelecting([file]) } : nil)
         }
     }
@@ -170,9 +222,9 @@ final class SharePlugin: Plugin, Page {
         preview.append(DigestCard.attached(server.secure == nil
             ? DigestCard.callout(
                 "Don't share on public Wi-Fi. Files travel unencrypted, so anyone on a café, hotel or office network can see them. On public Wi-Fi, connect this Mac to your phone's hotspot first.",
-                symbol: "exclamationmark.triangle.fill", color: .systemOrange)
-            : DigestCard.callout("Files travel encrypted, so nobody else on this network can read or change them.", symbol: "lock.fill", color: .systemGreen)))
-        preview.append(NSAttributedString(string: "\n\n", attributes: [.font: NSFont.systemFont(ofSize: 6)]))
+                symbol: "exclamationmark.triangle.fill", color: Theme.accent)
+            : DigestCard.callout("Files travel encrypted, so nobody else on this network can read or change them.", symbol: "lock.fill", color: Theme.green)))
+        preview.append(NSAttributedString(string: "\n\n", attributes: [.font: Theme.font(6)]))
         preview.append(text(["Sharing stops by itself after 15 minutes without activity."], titled: false))
         return preview
     }
@@ -183,8 +235,8 @@ final class SharePlugin: Plugin, Page {
         let result = NSMutableAttributedString()
         for (index, paragraph) in paragraphs.enumerated() {
             let isTitle = titled && index == 0
-            let font = isTitle ? NSFont.systemFont(ofSize: 15, weight: .semibold) : NSFont.systemFont(ofSize: 13)
-            let color = isTitle ? NSColor.labelColor : NSColor.secondaryLabelColor
+            let font = isTitle ? Theme.font(15, weight: .semibold) : Theme.font(13)
+            let color = isTitle ? Theme.text : Theme.muted
             result.append(NSAttributedString(string: paragraph + (index == paragraphs.count - 1 ? "" : "\n"),
                                              attributes: [.font: font, .foregroundColor: color, .paragraphStyle: style]))
         }
@@ -198,7 +250,7 @@ final class SharePlugin: Plugin, Page {
         guard let output = filter.outputImage, let code = CIContext().createCGImage(output, from: output.extent) else { return nil }
         return NSImage(size: NSSize(width: 188, height: 188), flipped: false) { rect in
             NSColor.white.setFill()
-            NSBezierPath(roundedRect: rect, xRadius: 14, yRadius: 14).fill()
+            rect.fill()
             guard let context = NSGraphicsContext.current?.cgContext else { return false }
             context.interpolationQuality = .none
             context.draw(code, in: rect.insetBy(dx: 14, dy: 14))
