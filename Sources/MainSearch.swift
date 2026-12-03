@@ -2,7 +2,7 @@ import AppKit
 
 final class MainSearch: Page {
     let name = "Search"
-    let icon = tile("magnifyingglass", .systemBlue)
+    let icon = tile("magnifyingglass", Theme.accent)
     let placeholder = "Search apps and commands"
     let actionName = "Open"
     private let plugins: PluginManager

@@ -26,14 +26,14 @@ final class DictionaryPlugin: Plugin, SearchProvider {
         guard !word.isEmpty else { return [] }
         guard let cached = entries[word] else {
             lookUp(word)
-            return [Item(title: "Looking up \(word)…", icon: { tile("character.book.closed", .systemBrown) })]
+            return [Item(title: "Looking up \(word)…", icon: { tile("character.book.closed", Theme.stone) })]
         }
         guard let entry = cached else {
             return [Item(title: "No entry for \(word)", subtitle: "Search in Dictionary", action: "Open",
-                         icon: { tile("character.book.closed", .systemGray) }, run: { Self.openInDictionary(word) })]
+                         icon: { tile("character.book.closed", Theme.stone) }, run: { Self.openInDictionary(word) })]
         }
         return [Item(title: entry.headword, subtitle: entry.firstSense, badge: entry.partOfSpeech, action: "Open in Dictionary",
-                     preview: .rich(entry.page), icon: { tile("character.book.closed", .systemBrown) },
+                     preview: .rich(entry.page), icon: { tile("character.book.closed", Theme.stone) },
                      run: { Self.openInDictionary(entry.headword) })]
     }
 
@@ -86,22 +86,22 @@ final class DictionaryPlugin: Plugin, SearchProvider {
         spaced.lineSpacing = 2
         spaced.paragraphSpacing = 4
         let page = NSMutableAttributedString()
-        page.append(NSAttributedString(string: headword + "\n", attributes: [.font: NSFont.systemFont(ofSize: 22, weight: .bold), .foregroundColor: NSColor.labelColor]))
+        page.append(NSAttributedString(string: headword + "\n", attributes: [.font: Theme.font(22, weight: .bold), .foregroundColor: Theme.text]))
         if !pronunciation.isEmpty {
-            page.append(NSAttributedString(string: pronunciation + "\n\n", attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.secondaryLabelColor]))
+            page.append(NSAttributedString(string: pronunciation + "\n\n", attributes: [.font: Theme.font(13), .foregroundColor: Theme.muted]))
         }
-        page.append(NSAttributedString(string: laidOut, attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.labelColor, .paragraphStyle: spaced]))
+        page.append(NSAttributedString(string: laidOut, attributes: [.font: Theme.font(13), .foregroundColor: Theme.text, .paragraphStyle: spaced]))
         let text = page.string
         func style(_ pattern: String, _ attributes: [NSAttributedString.Key: Any]) {
             for match in try! NSRegularExpression(pattern: pattern, options: .anchorsMatchLines).matches(in: text, range: NSRange(location: 0, length: (text as NSString).length)) {
                 page.addAttributes(attributes, range: match.range(at: 1))
             }
         }
-        style("^(\(partsOfSpeech))$", [.font: NSFont.systemFont(ofSize: 13, weight: .semibold).withItalics, .foregroundColor: NSColor.systemBrown])
-        style("^(PHRASES|PHRASAL VERBS|DERIVATIVES|ORIGIN|USAGE)$", [.font: NSFont.systemFont(ofSize: 11, weight: .semibold), .foregroundColor: NSColor.secondaryLabelColor])
-        style(#"^(\d{1,2})  "#, [.font: NSFont.systemFont(ofSize: 13, weight: .bold)])
-        style(#"(\[[^\]\n]*\])"#, [.foregroundColor: NSColor.secondaryLabelColor])
-        style(#":( [^\n•]*)"#, [.foregroundColor: NSColor.secondaryLabelColor, .font: NSFont.systemFont(ofSize: 13).withItalics])
+        style("^(\(partsOfSpeech))$", [.font: Theme.font(13, weight: .semibold).withItalics, .foregroundColor: Theme.accent])
+        style("^(PHRASES|PHRASAL VERBS|DERIVATIVES|ORIGIN|USAGE)$", [.font: Theme.font(11, weight: .semibold), .foregroundColor: Theme.muted])
+        style(#"^(\d{1,2})  "#, [.font: Theme.font(13, weight: .bold)])
+        style(#"(\[[^\]\n]*\])"#, [.foregroundColor: Theme.muted])
+        style(#":( [^\n•]*)"#, [.foregroundColor: Theme.muted, .font: Theme.font(13).withItalics])
         return page
     }
 }

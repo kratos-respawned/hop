@@ -2,7 +2,7 @@ import AppKit
 
 final class WorktreePlugin: Plugin, Page {
     let name = "Worktree Manager"
-    let icon = tile("arrow.triangle.branch", .systemGreen)
+    let icon = tile("arrow.triangle.branch", Theme.green)
     let placeholder = "Search worktrees"
     let actionName = "Show Actions"
     private let rescanAfter: TimeInterval = 600
@@ -62,7 +62,7 @@ final class WorktreePlugin: Plugin, Page {
         let status = saved.statuses[worktree.folder]
         let artifactsSize = sizes?.artifacts.reduce(0) { $0 + $1.size } ?? 0
         let sizeText = sizes.map { "\(bytes($0.total))\(artifactsSize > 0 ? ", \(bytes(artifactsSize)) artifacts" : "")" } ?? "Counting size"
-        let statusIcon = worktree.isMainCheckout ? tile("house.fill", .systemBlue) : icon(for: status)
+        let statusIcon = worktree.isMainCheckout ? tile("house.fill", Theme.accent) : icon(for: status)
         let usedText = saved.activity[worktree.folder].map { " · \(lastUsedText(idleDays($0)))" } ?? ""
         let pullRequestText = saved.pullRequests[worktree.folder].map { " · \($0.text)" } ?? ""
         return Item(title: worktree.name, subtitle: "\(worktree.branch)\(pullRequestText) · \(sizeText)\(usedText)",
@@ -91,15 +91,15 @@ final class WorktreePlugin: Plugin, Page {
         let worktrees = deletable.map(\.worktree)
         let deleteAll = Item(title: "Delete \(worktrees.count) worktrees", subtitle: "Branches stay", badge: "Frees \(frees)",
                              action: "Delete All", section: "Everything in these is merged or on a remote", opens: self,
-                             icon: { tile("trash.fill", .systemRed) }, run: { [self] in worktrees.forEach(delete) })
+                             icon: { tile("trash.fill", Theme.red) }, run: { [self] in worktrees.forEach(delete) })
         let listed = deletable.map { worktree, size in
             Item(title: worktree.name, subtitle: "\(worktree.repo) · \(worktree.branch)", badge: bytes(size),
-                 action: "Nothing to run", section: "Will be deleted", icon: { tile("trash", .systemGray) })
+                 action: "Nothing to run", section: "Will be deleted", icon: { tile("trash", Theme.stone) })
         }
         return Item(title: "Delete all pushed worktrees", subtitle: "\(worktrees.count) worktrees, merged or fully pushed",
                     badge: "Frees \(frees)", action: "Review", section: section,
                     opens: ReviewPage(name: "Delete pushed worktrees", items: [deleteAll] + listed),
-                    icon: { tile("trash.fill", .systemRed) })
+                    icon: { tile("trash.fill", Theme.red) })
     }
 
     private func recommendation(for worktree: Worktree) -> Recommendation? {
@@ -137,10 +137,10 @@ final class WorktreePlugin: Plugin, Page {
 
     private func icon(for status: MergeStatus?) -> NSImage {
         switch status {
-        case .inMain, .inUAT: tile("checkmark", .systemGreen)
-        case .notMerged: tile("arrow.triangle.pull", .systemOrange)
-        case .uncommitted, .uncommittedInMain, .uncommittedInUAT: tile("pencil", .systemRed)
-        case nil: tile("hourglass", .systemGray)
+        case .inMain, .inUAT: tile("checkmark", Theme.green)
+        case .notMerged: tile("arrow.triangle.pull", Theme.accent)
+        case .uncommitted, .uncommittedInMain, .uncommittedInUAT: tile("pencil", Theme.red)
+        case nil: tile("hourglass", Theme.stone)
         }
     }
 
@@ -221,7 +221,7 @@ final class WorktreePlugin: Plugin, Page {
 
 final class WorktreeActions: Page {
     let name: String
-    let icon = tile("arrow.triangle.branch", .systemGreen)
+    let icon = tile("arrow.triangle.branch", Theme.green)
     let placeholder = "Search actions"
     let actionName = "Run"
     private let worktree: Worktree
@@ -261,7 +261,7 @@ final class WorktreeActions: Page {
                           run: { NSWorkspace.shared.open([folder], withApplicationAt: terminal, configuration: NSWorkspace.OpenConfiguration()) }))
         if hasDevScript {
             items.append(Item(title: "Run npm run dev", subtitle: "In a new terminal window, Ctrl+C leaves you in this folder", action: "Run",
-                              section: section, icon: { tile("play.fill", .systemGreen) },
+                              section: section, icon: { tile("play.fill", Theme.green) },
                               run: { [worktree] in runInTerminal("npm run dev", in: worktree, with: terminal) }))
         }
         return items
@@ -275,7 +275,7 @@ final class WorktreeActions: Page {
     private func serverItems(_ servers: [Listener]) -> [Item] {
         servers.map { server in
             Item(title: "Stop \(server.command)", subtitle: "Port \(server.port) · pid \(server.pid)", action: "Stop",
-                 section: "\(worktree.name) · Running servers", opens: manager, icon: { tile("stop.fill", .systemOrange) },
+                 section: "\(worktree.name) · Running servers", opens: manager, icon: { tile("stop.fill", Theme.accent) },
                  run: { PortTable.stop(server, signal: SIGTERM) })
         }
     }
@@ -289,7 +289,7 @@ final class WorktreeActions: Page {
             let path = relativePath(artifact.folders[0])
             let whereText = count > 1 ? "\(count) folders" : path == artifact.name ? "" : path
             return Item(title: artifact.name, subtitle: whereText, badge: bytes(artifact.size), action: "Clear",
-                        section: section, opens: manager, icon: { tile("trash", .systemGray) },
+                        section: section, opens: manager, icon: { tile("trash", Theme.stone) },
                         run: { [manager, worktree] in manager.clear(artifact, in: worktree) })
         }
     }
@@ -307,7 +307,7 @@ final class WorktreeActions: Page {
         let stopsText = servers.isEmpty ? "" : " Stops \(servers.count) running server\(servers.count == 1 ? "" : "s") first."
         return Item(title: "Delete worktree", subtitle: warning + stopsText, badge: sizes.map { bytes($0.total) } ?? "",
                     action: "Delete", section: "\(worktree.name) · Delete", opens: manager,
-                    icon: { tile("trash.fill", .systemRed) }, run: { [manager, worktree] in manager.delete(worktree) })
+                    icon: { tile("trash.fill", Theme.red) }, run: { [manager, worktree] in manager.delete(worktree) })
     }
 
     private func relativePath(_ folder: String) -> String {
@@ -317,7 +317,7 @@ final class WorktreeActions: Page {
 
 final class ReviewPage: Page {
     let name: String
-    let icon = tile("trash.fill", .systemRed)
+    let icon = tile("trash.fill", Theme.red)
     let placeholder = "Search"
     let actionName = "Run"
     private let items: [Item]

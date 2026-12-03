@@ -36,6 +36,8 @@ final class Launcher: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTa
     private enum ListRow {
         case header(String)
         case item(Item)
+
+        var isHeader: Bool { if case .header = self { true } else { false } }
     }
     private let width: CGFloat = 750, height: CGFloat = 485
     private let searchHeight: CGFloat = 56, headerHeight: CGFloat = 30, footerHeight: CGFloat = 40
@@ -43,21 +45,22 @@ final class Launcher: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTa
     private let field = NSTextField()
     private let table = NSTableView()
     private let scroll = NSScrollView()
-    private let header = label(12, .semibold, .secondaryLabelColor)
-    private let emptyState = label(13, .regular, .tertiaryLabelColor)
-    private let resultCount = label(12, .regular, .tertiaryLabelColor)
-    private let actionHint = label(12, .medium, .secondaryLabelColor)
+    private let header = label(10, .bold, Theme.muted)
+    private let emptyState = label(12, .regular, Theme.muted)
+    private let resultCount = label(11, .regular, Theme.muted)
+    private let actionHint = label(11)
     private let enterPill = Pill("↵")
     private var switchParts: [NSView] = []
     private var removeParts: [NSView] = []
     var keyRecorder: ((NSEvent?) -> Void)?
-    private let switchHint = label(12, .medium, .secondaryLabelColor)
+    private let switchHint = label(11, .regular, Theme.muted)
     private let listWidthWithPreview: CGFloat = 330
     private let previewCharacterLimit = 20_000
     private let previewScroll = NSTextView.scrollableTextView()
     private var previewText: NSTextView { previewScroll.documentView as! NSTextView }
     private let previewImage = NSImageView()
-    private let previewDivider = NSBox()
+    private let previewDivider = Decoration(frame: NSRect(x: 0, y: 0, width: 1, height: 1), fill: Theme.border)
+    private let placeholderStyle = placeholderAttributes(17)
 
     init(pages: [Page]) {
         self.pages = pages
@@ -99,7 +102,7 @@ final class Launcher: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTa
         if !panel.isVisible || shown !== page { page.willShow() }
         shown = page
         field.stringValue = visit?.query ?? ""
-        field.placeholderString = page.placeholder
+        field.placeholderAttributedString = NSAttributedString(string: page.placeholder, attributes: placeholderStyle)
         switchHint.stringValue = nextPage.name
         switchParts.forEach { $0.isHidden = page === pages[0] }
         refresh(selecting: visit?.row ?? 0)
@@ -120,7 +123,7 @@ final class Launcher: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTa
         refresh()
         panel.alphaValue = 0
         panel.orderFrontRegardless()
-        _ = panel.fieldEditor(true, for: field)
+        (panel.fieldEditor(true, for: field) as? NSTextView)?.insertionPointColor = Theme.accent
         panel.contentView?.layoutSubtreeIfNeeded()
         panel.displayIfNeeded()
         panel.orderOut(nil)
@@ -153,14 +156,28 @@ final class Launcher: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTa
 
     private func refresh(selecting row: Int = 0) {
         results = shown.search(query)
-        header.stringValue = results.first?.section ?? shown.name
-        rows = listRows(for: results)
+        header.stringValue = (results.first?.section ?? shown.name).uppercased()
         layoutList(withPreview: shown.hasPreview || results.first?.preview != nil)
-        table.reloadData()
+        showRows(listRows(for: results))
         emptyState.isHidden = !results.isEmpty
         resultCount.stringValue = "\(results.count) result\(results.count == 1 ? "" : "s")"
         select(min(row, rows.count - 1))
         showSelection()
+    }
+
+    // Rebuilding every row view costs ~10 ms a keystroke, so rows that keep their kind and height are refilled in place.
+    private func showRows(_ newRows: [ListRow]) {
+        let keepsShape = zip(rows, newRows).allSatisfy { $0.isHeader == $1.isHeader }
+        rows = newRows
+        guard keepsShape else { return table.reloadData() }
+        table.enumerateAvailableRowViews { rowView, row in
+            switch rows.indices.contains(row) ? rows[row] : nil {
+            case .header(let title)?: (rowView.view(atColumn: 0) as? SectionHeader)?.show(title)
+            case .item(let item)?: (rowView.view(atColumn: 0) as? Cell)?.show(item)
+            case nil: break
+            }
+        }
+        table.noteNumberOfRowsChanged()
     }
 
     private func listRows(for items: [Item]) -> [ListRow] {
@@ -200,8 +217,8 @@ final class Launcher: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTa
         previewImage.isHidden = true
         switch item?.preview {
         case .text(let text):
-            let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedSystemFont(ofSize: 12, weight: .regular),
-                                                             .foregroundColor: NSColor.labelColor]
+            let attributes: [NSAttributedString.Key: Any] = [.font: Theme.font(12, weight: .regular),
+                                                             .foregroundColor: Theme.text]
             showPreviewText(NSAttributedString(string: String(text.prefix(previewCharacterLimit)), attributes: attributes), inset: NSSize(width: 14, height: 14))
         case .rich(let text):
             showPreviewText(text, inset: NSSize(width: 18, height: 16))
@@ -211,9 +228,9 @@ final class Launcher: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTa
             let centered = NSMutableParagraphStyle()
             centered.alignment = .center
             let text = NSMutableAttributedString(string: expression + "\n\n", attributes: [
-                .font: NSFont.systemFont(ofSize: 15), .foregroundColor: NSColor.secondaryLabelColor, .paragraphStyle: centered])
+                .font: Theme.font(15), .foregroundColor: Theme.muted, .paragraphStyle: centered])
             text.append(NSAttributedString(string: result, attributes: [
-                .font: NSFont.systemFont(ofSize: 34, weight: .semibold), .foregroundColor: NSColor.labelColor, .paragraphStyle: centered]))
+                .font: Theme.font(34, weight: .semibold), .foregroundColor: Theme.text, .paragraphStyle: centered]))
             showPreviewText(text, inset: NSSize(width: 24, height: 135))
         case .image(let url):
             previewImage.image = nil
@@ -352,7 +369,9 @@ final class Launcher: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTa
 
     func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool { item(at: row) != nil }
 
-    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? { Row() }
+    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+        tableView.makeView(withIdentifier: Row.id, owner: nil) as? Row ?? Row()
+    }
 
     func tableView(_ tableView: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
         switch rows[row] {
@@ -371,33 +390,23 @@ final class Launcher: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTa
         panel.level = .floating
         panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
         panel.hidesOnDeactivate = false
-        panel.backgroundColor = .clear
-        panel.isOpaque = false
+        panel.backgroundColor = Theme.background
         panel.hasShadow = true
-        panel.appearance = NSAppearance(named: .darkAqua)
         panel.delegate = self
 
         let bounds = NSRect(x: 0, y: 0, width: width, height: height)
-        let background = NSVisualEffectView(frame: bounds)
-        background.material = .hudWindow
-        background.state = .active
-        background.blendingMode = .behindWindow
-        let mask = NSImage(size: NSSize(width: 32, height: 32), flipped: false) {
-            NSBezierPath(roundedRect: $0, xRadius: 14, yRadius: 14).fill()
-            return true
-        }
-        mask.capInsets = NSEdgeInsets(top: 15, left: 15, bottom: 15, right: 15)
-        background.maskImage = mask
+        let background = NSView(frame: bounds)
         panel.contentView = background
 
         let searchTop = height - searchHeight
-        let searchIcon = NSImageView(frame: NSRect(x: 22, y: searchTop + 18, width: 20, height: 20))
+        let searchIcon = NSImageView(frame: NSRect(x: 20, y: searchTop + 15, width: 26, height: 26))
         searchIcon.image = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: 16, weight: .medium))
-        searchIcon.contentTintColor = .secondaryLabelColor
+        searchIcon.contentTintColor = Theme.muted
 
-        field.frame = NSRect(x: 52, y: searchTop + 14, width: width - 72, height: 28)
-        field.font = .systemFont(ofSize: 20)
+        field.frame = NSRect(x: 55, y: searchTop + 13, width: width - 75, height: 26)
+        field.font = Theme.font(17)
+        field.textColor = Theme.text
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
@@ -407,7 +416,7 @@ final class Launcher: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTa
         field.delegate = self
 
         let listTop = searchTop - 1 - headerHeight
-        header.frame = NSRect(x: 22, y: listTop + 8, width: width - 44, height: 16)
+        header.frame = NSRect(x: 20, y: listTop + 8, width: width - 44, height: 16)
 
         let column = NSTableColumn(identifier: Cell.id)
         column.resizingMask = .autoresizingMask
@@ -434,10 +443,10 @@ final class Launcher: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTa
         emptyState.frame = NSRect(x: 0, y: scroll.frame.midY - 8, width: width, height: 18)
 
         let footer = Decoration(frame: NSRect(x: 0, y: 0, width: width, height: footerHeight),
-                                fill: NSColor.black.withAlphaComponent(0.18))
-        resultCount.frame = NSRect(x: 22, y: 12, width: 200, height: 16)
+                                fill: Theme.sidebar)
+        resultCount.frame = NSRect(x: 20, y: 12, width: 200, height: 16)
         switchParts = [divider(), switchHint, Pill("Tab")]
-        removeParts = [divider(), label(12, .medium, .secondaryLabelColor), Pill("⌘⌫")]
+        removeParts = [divider(), label(11, .regular, Theme.muted), Pill("⌘⌫")]
         (removeParts[1] as? NSTextField)?.stringValue = "Remove"
         removeParts.forEach { $0.isHidden = true }
         let hints = NSStackView(views: removeParts + [actionHint, enterPill] + switchParts)
@@ -453,16 +462,11 @@ final class Launcher: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTa
             hints.centerYAnchor.constraint(equalTo: footer.centerYAnchor),
         ])
 
-        let separators = [searchTop - 1, footerHeight].map { y -> NSBox in
-            let line = NSBox(frame: NSRect(x: 0, y: y, width: width, height: 1))
-            line.boxType = .separator
-            return line
-        }
-        let outline = Decoration(frame: bounds, border: NSColor.white.withAlphaComponent(0.12), radius: 14)
+        let separators = [searchTop - 1, footerHeight].map { Decoration(frame: NSRect(x: 0, y: $0, width: width, height: 1), fill: Theme.border) }
+        let outline = Decoration(frame: bounds, border: Theme.border)
 
         let previewFrame = NSRect(x: listWidthWithPreview + 1, y: footerHeight, width: width - listWidthWithPreview - 1,
                                   height: searchTop - 1 - footerHeight)
-        previewDivider.boxType = .separator
         previewDivider.frame = NSRect(x: listWidthWithPreview, y: footerHeight, width: 1, height: previewFrame.height)
         previewScroll.frame = previewFrame
         previewScroll.drawsBackground = false
@@ -474,14 +478,13 @@ final class Launcher: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTa
         previewImage.frame = previewFrame.insetBy(dx: 20, dy: 20)
         previewImage.imageScaling = .scaleProportionallyDown
 
-        let tint = Decoration(frame: bounds, fill: NSColor(white: 0.08, alpha: 0.55))
-        [tint, searchIcon, field, header, scroll, emptyState, previewDivider, previewScroll, previewImage, footer, resultCount, outline]
+        [searchIcon, field, header, scroll, emptyState, previewDivider, previewScroll, previewImage, footer, resultCount, outline]
             .forEach(background.addSubview)
         separators.forEach(background.addSubview)
     }
 
     private func divider() -> NSView {
-        let line = Decoration(frame: .zero, fill: NSColor.white.withAlphaComponent(0.15))
+        let line = Decoration(frame: .zero, fill: Theme.border)
         line.widthAnchor.constraint(equalToConstant: 1).isActive = true
         line.heightAnchor.constraint(equalToConstant: 14).isActive = true
         return line

@@ -3,7 +3,7 @@ import UserNotifications
 
 final class DigestPlugin: Plugin, Page {
     let name = "Morning Digest"
-    let icon = tile("sun.horizon.fill", .systemOrange)
+    let icon = tile("sun.horizon.fill", Theme.accent)
     let placeholder = "Search today's digest"
     let actionName = "Open on Reddit"
     var hasPreview: Bool { true }
@@ -67,8 +67,8 @@ final class DigestPlugin: Plugin, Page {
     private static let cron = "hop-reddit-digest"
     private static let subreddits = ["SideProject", "AppIdeas", "productivity", "IndianStockMarket", "personalfinanceindia", "investing", "stocks"]
     private static let morningHour = 8
-    private static let sections = [("App ideas", "lightbulb.fill", NSColor.systemOrange), ("Productivity", "checklist", .systemBlue),
-                                   ("Markets and money", "chart.line.uptrend.xyaxis", .systemGreen)]
+    private static let sections = [("App ideas", "lightbulb.fill", Theme.accent), ("Productivity", "checklist", Theme.stone),
+                                   ("Markets and money", "chart.line.uptrend.xyaxis", Theme.green)]
     private static let instructions = """
         You write a short morning digest from today's top Reddit posts for someone who builds apps and invests. \
         Pick only posts worth a busy developer's time: app ideas and launches with real traction or lessons, productivity methods people report working, \
@@ -141,7 +141,7 @@ final class DigestPlugin: Plugin, Page {
         let title = progress ?? problem ?? digest.map { "Made \($0.madeAt.formatted(.relative(presentation: .named)))" } ?? "No digest yet"
         let detail = digest?.answer.overview ?? "Hop makes a digest every morning after \(Self.morningHour) AM from r/\(Self.subreddits.joined(separator: ", r/"))."
         let symbol = progress != nil ? "hourglass" : problem != nil ? "exclamationmark.triangle" : "sun.horizon.fill"
-        let color: NSColor = problem != nil && progress == nil ? .systemRed : .systemOrange
+        let color: NSColor = problem != nil && progress == nil ? Theme.red : Theme.accent
         return Item(title: title, subtitle: progress == nil ? "Press Enter to make a fresh one" : "Reading Reddit, then asking Claude",
                     action: "Make Now", preview: .rich(overview(detail)), section: "Today", opens: self,
                     icon: { tile(symbol, color) },
@@ -158,7 +158,7 @@ final class DigestPlugin: Plugin, Page {
             Approve in the browser tab that opens, then come back here. Enter copies both commands. Each digest costs about 25 cents with Claude Opus 5.5, billed to the Console organization you pick.
             """
         return Item(title: "Sign in to Claude", subtitle: "Install ant and run ant auth login. Enter copies the commands", action: "Copy Commands",
-                    preview: .rich(plain(steps)), section: "Claude", icon: { tile("key.fill", .systemOrange) },
+                    preview: .rich(plain(steps)), section: "Claude", icon: { tile("key.fill", Theme.accent) },
                     run: {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString("brew install anthropics/tap/ant && ant auth login", forType: .string)
@@ -270,7 +270,7 @@ final class DigestPlugin: Plugin, Page {
 
     private func preview(of pick: Pick, post: Post?, symbol: String, color: NSColor) -> NSAttributedString {
         let page = NSMutableAttributedString()
-        let gap = NSAttributedString(string: "\n\n", attributes: [.font: NSFont.systemFont(ofSize: 6)])
+        let gap = NSAttributedString(string: "\n\n", attributes: [.font: Theme.font(6)])
         let upvotes = (digest?.posts ?? []).map(\.upvotes)
         let buzz = post.map { post in 1 + 4 * upvotes.filter { $0 < post.upvotes }.count / max(upvotes.count, 1) } ?? 0
         page.append(DigestCard.attached(DigestCard.header(title: pick.title, subreddit: post?.subreddit ?? "", symbol: symbol, color: color,
@@ -296,27 +296,27 @@ final class DigestPlugin: Plugin, Page {
     }
 
     private func overview(_ detail: String) -> NSAttributedString {
-        let page = NSMutableAttributedString(string: "Morning digest\n", attributes: [.font: NSFont.systemFont(ofSize: 20, weight: .bold), .foregroundColor: NSColor.labelColor])
+        let page = NSMutableAttributedString(string: "Morning digest\n", attributes: [.font: Theme.font(20, weight: .bold), .foregroundColor: Theme.text])
         guard let digest else {
             page.append(plain("\n" + detail))
             return page
         }
         page.append(NSAttributedString(string: digest.madeAt.formatted(date: .complete, time: .shortened) + "\n\n",
-                                       attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: NSColor.secondaryLabelColor]))
+                                       attributes: [.font: Theme.font(12), .foregroundColor: Theme.muted]))
         page.append(DigestCard.attached(DigestCard.split(Self.sections.map { section, _, color in
             (section, digest.answer.picks.filter { $0.section == section }.count, color)
         })))
         page.append(plain("\n\n" + detail + "\n\n"))
         let numbers = digest.answer.picks.filter { $0.section == "Markets and money" }.flatMap { $0.figures ?? [] }.prefix(6)
         if !numbers.isEmpty {
-            page.append(NSAttributedString(string: "Numbers today\n", attributes: [.font: NSFont.systemFont(ofSize: 13, weight: .semibold), .foregroundColor: NSColor.labelColor]))
+            page.append(NSAttributedString(string: "Numbers today\n", attributes: [.font: Theme.font(13, weight: .semibold), .foregroundColor: Theme.text]))
             page.append(DigestCard.attached(DigestCard.figures(numbers.map { ($0.label, $0.value, $0.change) })))
         }
         return page
     }
 
     private func plain(_ text: String) -> NSAttributedString {
-        NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.labelColor])
+        NSAttributedString(string: text, attributes: [.font: Theme.font(13), .foregroundColor: Theme.text])
     }
 
     private func save(_ digest: Digest) {

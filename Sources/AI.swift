@@ -53,8 +53,8 @@ enum AIEngine: String {
             Claude writes better and needs the ant sign-in from Set Up Hop. Selected text goes to Anthropic.
             """
         return Item(title: "AI engine", subtitle: "Write with AI uses \(engine.name)", badge: engine.name, action: "Switch",
-                    preview: .rich(NSAttributedString(string: detail, attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.labelColor])),
-                    section: "AI", opens: page, icon: { tile("cpu", .systemPurple) },
+                    preview: .rich(NSAttributedString(string: detail, attributes: [.font: Theme.font(13), .foregroundColor: Theme.text])),
+                    section: "AI", opens: page, icon: { tile("cpu", Theme.accent) },
                     run: { UserDefaults.standard.set(engine == .apple ? AIEngine.claude.rawValue : AIEngine.apple.rawValue, forKey: "aiEngine") })
     }
 }

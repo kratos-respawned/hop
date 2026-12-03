@@ -17,10 +17,10 @@ final class CalculatorPlugin: Plugin, SearchProvider {
     func search(_ query: String) -> [Item] {
         guard let (answer, kind) = calculate(query) else { return [] }
         var answerItem = item(for: answer, badge: kind,
-                              icon: kind == "Currency" ? tile("dollarsign", .systemGreen) : tile("equal", .systemOrange))
+                              icon: kind == "Currency" ? tile("dollarsign", Theme.green) : tile("equal", Theme.accent))
         answerItem.section = kind
         let previous = history.filter { $0.expression != answer.expression }.prefix(7)
-            .map { item(for: $0, badge: "", icon: tile("clock.arrow.circlepath", .systemGray)) }
+            .map { item(for: $0, badge: "", icon: tile("clock.arrow.circlepath", Theme.stone)) }
         return [answerItem] + previous
     }
 

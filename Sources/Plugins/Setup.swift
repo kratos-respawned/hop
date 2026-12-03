@@ -3,7 +3,7 @@ import UserNotifications
 
 final class SetupPlugin: Plugin, Page {
     let name = "Set Up Hop"
-    let icon = tile("sparkles", .systemPink)
+    let icon = tile("sparkles", Theme.accent)
     let placeholder = "Set up Hop"
     let actionName = "Continue"
     var hasPreview: Bool { true }
@@ -49,17 +49,17 @@ final class SetupPlugin: Plugin, Page {
 
     private var permissionRows: [Item] {
         let permissions = [
-            permission("Accessibility", allowed: accessibilityAllowed, symbol: "hand.raised.fill", color: .systemBlue,
+            permission("Accessibility", allowed: accessibilityAllowed, symbol: "hand.raised.fill", color: Theme.accent,
                        detail: "Lets Hop paste into the app you're using with ⌘↵ from clipboard history, and read and replace selected text for Write with AI. Hop can't see anything else through it.",
                        allow: { [self] in allowAccessibility() }),
-            permission("Notifications", allowed: notificationsAllowed, symbol: "bell.badge.fill", color: .systemRed,
+            permission("Notifications", allowed: notificationsAllowed, symbol: "bell.badge.fill", color: Theme.red,
                        detail: "Tells you when a download finishes, the morning digest is ready or a process runs hot.",
                        allow: { [self] in allowNotifications() }),
         ].sorted { !$0.allowed && $1.allowed }.map(\.item)
         let allAllowed = accessibilityAllowed && notificationsAllowed
         let next = Item(title: "Continue", subtitle: allAllowed ? "Everything is allowed" : "Press Enter on a permission above to allow it",
                         preview: .rich(text("Welcome to Hop", ["Hop needs two permissions for some of its features. Press Enter on each one to allow it, macOS asks you to confirm.", "Everything else works without them."])),
-                        section: "Welcome to Hop", opens: self, icon: { tile("arrow.right.circle.fill", .systemGreen) },
+                        section: "Welcome to Hop", opens: self, icon: { tile("arrow.right.circle.fill", Theme.green) },
                         run: { [self] in step = allAllowed ? .accounts : .missing })
         return allAllowed ? [next] + permissions : permissions + [next]
     }
@@ -67,7 +67,7 @@ final class SetupPlugin: Plugin, Page {
     private func permission(_ title: String, allowed: Bool, symbol: String, color: NSColor, detail: String, allow: @escaping () -> Void) -> (allowed: Bool, item: Item) {
         (allowed, Item(title: title, subtitle: allowed ? "Allowed" : "Press Enter to allow", badge: allowed ? "Allowed" : "Not allowed", action: allowed ? "" : "Allow",
                        preview: .rich(text(title, [detail])), section: "Permissions",
-                       icon: { allowed ? tile("checkmark.circle.fill", .systemGreen) : tile(symbol, color) }, run: allowed ? nil : allow))
+                       icon: { allowed ? tile("checkmark.circle.fill", Theme.green) : tile(symbol, color) }, run: allowed ? nil : allow))
     }
 
     private var missingRows: [Item] {
@@ -75,15 +75,15 @@ final class SetupPlugin: Plugin, Page {
         if !accessibilityAllowed { lost.append("Without Accessibility, ⌘↵ in clipboard history only copies instead of pasting, and Write with AI can't read or replace selected text.") }
         if !notificationsAllowed { lost.append("Without notifications, Hop can't tell you when downloads finish, the digest is ready or a process runs hot.") }
         let warning = NSMutableAttributedString()
-        warning.append(DigestCard.attached(DigestCard.callout("Some features won't work", symbol: "exclamationmark.triangle.fill", color: .systemOrange)))
-        warning.append(NSAttributedString(string: "\n\n", attributes: [.font: NSFont.systemFont(ofSize: 6)]))
+        warning.append(DigestCard.attached(DigestCard.callout("Some features won't work", symbol: "exclamationmark.triangle.fill", color: Theme.accent)))
+        warning.append(NSAttributedString(string: "\n\n", attributes: [.font: Theme.font(6)]))
         warning.append(text(nil, lost + ["You can allow them later from Set Up Hop or System Settings, Privacy & Security."]))
         return [
             Item(title: "Go back and allow them", subtitle: "Recommended", preview: .rich(warning), section: "Some features won't work", opens: self,
-                 icon: { tile("arrow.uturn.backward.circle.fill", .systemBlue) }, run: { [self] in step = .permissions }),
+                 icon: { tile("arrow.uturn.backward.circle.fill", Theme.accent) }, run: { [self] in step = .permissions }),
             Item(title: "Continue without them", subtitle: lost.count == 2 ? "Pasting, AI writing and notifications won't work" : lost.first ?? "",
                  preview: .rich(warning), section: "Some features won't work", opens: self,
-                 icon: { tile("arrow.right.circle", .systemGray) }, run: { [self] in step = .accounts }),
+                 icon: { tile("arrow.right.circle", Theme.stone) }, run: { [self] in step = .accounts }),
         ]
     }
 
@@ -93,7 +93,7 @@ final class SetupPlugin: Plugin, Page {
             Item(title: "Claude", subtitle: claudeReady ? "Signed in" : notice.isEmpty ? "Press Enter to copy the sign-in command" : notice,
                  badge: claudeReady ? "Signed in" : "Not set up", action: claudeReady ? "" : "Copy Command",
                  preview: .rich(text("Claude", ["Writes the morning digest, and Write with AI when Claude is the AI engine.", "Press Enter to copy the command, run it in Terminal and sign in, then open Set Up Hop again.", claudeCommand])),
-                 section: "Connect accounts, all optional", opens: self, icon: { tile("brain.head.profile", .systemOrange) },
+                 section: "Connect accounts, all optional", opens: self, icon: { tile("brain.head.profile", Theme.accent) },
                  run: claudeReady ? nil : { [self] in
                      NSPasteboard.general.clearContents()
                      NSPasteboard.general.setString(claudeCommand, forType: .string)
@@ -101,7 +101,7 @@ final class SetupPlugin: Plugin, Page {
                  }),
             AIEngine.settingRow(opens: self),
             Item(title: claudeReady ? "Finish setup" : "Skip for now", subtitle: "You can come back any time by searching Set Up Hop",
-                 section: "Done", icon: { tile("checkmark.circle.fill", .systemGreen) },
+                 section: "Done", icon: { tile("checkmark.circle.fill", Theme.green) },
                  run: { [self] in
                      UserDefaults.standard.set(true, forKey: "setupDone")
                      step = .permissions
@@ -145,8 +145,8 @@ final class SetupPlugin: Plugin, Page {
         let lines = (title.map { [($0, true)] } ?? []) + paragraphs.map { ($0, false) }
         for (index, (line, isTitle)) in lines.enumerated() {
             result.append(NSAttributedString(string: line + (index == lines.count - 1 ? "" : "\n"), attributes: [
-                .font: isTitle ? NSFont.systemFont(ofSize: 15, weight: .semibold) : NSFont.systemFont(ofSize: 13),
-                .foregroundColor: isTitle ? NSColor.labelColor : NSColor.secondaryLabelColor, .paragraphStyle: style]))
+                .font: isTitle ? Theme.font(15, weight: .semibold) : Theme.font(13),
+                .foregroundColor: isTitle ? Theme.text : Theme.muted, .paragraphStyle: style]))
         }
         return result
     }

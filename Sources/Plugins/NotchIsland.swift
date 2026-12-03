@@ -9,15 +9,15 @@ final class NotchIsland: NSPanel {
     private let island: IslandView
     private let blob = CAShapeLayer()
     private let vortex = Vortex(frame: NSRect(x: 0, y: 0, width: 64, height: 64))
-    private let dropTitle = label(15, .semibold, .white)
-    private let dropSubtitle = label(11, .regular, .secondaryLabelColor)
+    private let dropTitle = label(14, .bold, .white)
+    private let dropSubtitle = label(11, .regular, Theme.muted)
     private let smallFan = NSImageView()
-    private let countLabel = label(13, .semibold, .white)
+    private let countLabel = label(13, .bold, .white)
     private let bigFan = NSImageView()
-    private let filesTitle = label(15, .semibold, .white)
-    private let filesSubtitle = label(11, .regular, .secondaryLabelColor)
+    private let filesTitle = label(14, .bold, .white)
+    private let filesSubtitle = label(11, .regular, Theme.muted)
     private let sendButton = NSButton(title: "", target: nil, action: nil)
-    private let sendCaption = label(10, .medium, .secondaryLabelColor)
+    private let sendCaption = label(10, .regular, Theme.muted)
     private var notch = NSSize(width: 0, height: 32)
     private var shape = Shape.hidden
     private var mouseWatcher: Any?
@@ -258,24 +258,7 @@ final class NotchIsland: NSPanel {
         CATransaction.commit()
     }
 
-    // Same commands for every shape, so Core Animation can morph one outline into another.
-    private func outline(for shape: Shape) -> CGPath {
-        let rect = blobRect(for: shape)
-        let ear: CGFloat = shape == .hidden ? 0 : 7
-        let radius = max(0, min(shape == .peek || shape == .hidden ? 10 : 24, rect.height - ear))
-        let (left, right, top, bottom) = (rect.minX, rect.maxX, rect.maxY, rect.minY)
-        let path = CGMutablePath()
-        path.move(to: CGPoint(x: left - ear, y: top))
-        path.addQuadCurve(to: CGPoint(x: left, y: top - ear), control: CGPoint(x: left, y: top))
-        path.addLine(to: CGPoint(x: left, y: bottom + radius))
-        path.addQuadCurve(to: CGPoint(x: left + radius, y: bottom), control: CGPoint(x: left, y: bottom))
-        path.addLine(to: CGPoint(x: right - radius, y: bottom))
-        path.addQuadCurve(to: CGPoint(x: right, y: bottom + radius), control: CGPoint(x: right, y: bottom))
-        path.addLine(to: CGPoint(x: right, y: top - ear))
-        path.addQuadCurve(to: CGPoint(x: right + ear, y: top), control: CGPoint(x: right, y: top))
-        path.closeSubpath()
-        return path
-    }
+    private func outline(for shape: Shape) -> CGPath { CGPath(rect: blobRect(for: shape), transform: nil) }
 
     private func buildContents() {
         island.wantsLayer = true
@@ -289,8 +272,7 @@ final class NotchIsland: NSPanel {
         bigFan.imageScaling = .scaleProportionallyUpOrDown
         sendButton.isBordered = false
         sendButton.wantsLayer = true
-        sendButton.layer?.backgroundColor = NSColor.systemBlue.cgColor
-        sendButton.layer?.cornerRadius = 22
+        sendButton.layer?.backgroundColor = Theme.accent.cgColor
         sendButton.image = NSImage(systemSymbolName: "dot.radiowaves.up.forward", accessibilityDescription: "AirDrop")?
             .withSymbolConfiguration(.init(pointSize: 19, weight: .semibold))
         sendButton.contentTintColor = .white
@@ -363,7 +345,7 @@ private final class IslandView: NSView {
 private final class Vortex: NSView {
     private let swirl = CALayer()
     private let rings: [CAShapeLayer] = (0..<3).map { _ in CAShapeLayer() }
-    private let colors: [NSColor] = [.systemBlue, .systemCyan, .systemTeal]
+    private let colors: [NSColor] = [0, 0.3, 0.55].map { Theme.accent.blended(withFraction: $0, of: .white) ?? Theme.accent }
 
     var isHot = false {
         didSet {
@@ -401,7 +383,7 @@ private final class Vortex: NSView {
             ring.fillColor = nil
             ring.strokeColor = colors[index].withAlphaComponent(0.75).cgColor
             ring.lineWidth = 3
-            ring.lineCap = .round
+            ring.lineCap = .butt
             swirl.addSublayer(ring)
         }
         let arrow = CALayer()
