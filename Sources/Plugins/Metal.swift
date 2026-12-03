@@ -3,7 +3,7 @@ import UserNotifications
 
 final class MetalPlugin: Plugin, Page {
     let name = "Metal Manager"
-    let icon = tile("cpu", .systemTeal)
+    let icon = tile("cpu", Theme.accent)
     let placeholder = "Search apps and processes"
     let actionName = "Show Actions"
     private let sampleEvery: TimeInterval = 2
@@ -24,6 +24,8 @@ final class MetalPlugin: Plugin, Page {
     private var impacts: [String: String] = [:]
     private var memoryTexts: [String: String] = [:]
     private let sampler = DispatchQueue(label: "metal-sampler", qos: .utility)
+    private lazy var ticker = DispatchSource.makeTimerSource(queue: sampler)
+    private var searchedAt = Date.distantPast
     private var previousTotals: [pid_t: (cpuTime: UInt64, energy: UInt64)] = [:]
     private var previousSampleAt: UInt64 = 0
     private var worthQuittingOrder: [String] = []
@@ -36,25 +38,31 @@ final class MetalPlugin: Plugin, Page {
 
     init() {
         sample()
-        Timer.scheduledTimer(withTimeInterval: sampleEvery, repeats: true) { [weak self] _ in self?.sampleIfDue() }
+        ticker.setEventHandler { [weak self] in self?.sampleIfDue() }
+        ticker.schedule(deadline: .now() + sampleEvery, repeating: sampleEvery)
+        ticker.resume()
     }
 
     func register(in hop: PluginRegistry) {
         hop.add(page: self)
     }
 
-    private var isOnScreen: Bool { Date().timeIntervalSince(lastSearch.at) < sampleEvery * 2 }
+    private var isOnScreen: Bool { Date().timeIntervalSince(searchedAt) < sampleEvery * 2 }
 
     private func sampleIfDue() {
-        let isOnScreen = isOnScreen
-        sampler.async { [self] in
-            let sinceLastSample = Double(clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - previousSampleAt) / 1e9
-            if isOnScreen || sinceLastSample >= sampleWhileHidden { takeSample() }
-        }
+        let sinceLastSample = Double(clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - previousSampleAt) / 1e9
+        if isOnScreen || sinceLastSample >= sampleWhileHidden { takeSample() }
     }
 
     func sample() {
         sampler.async { [self] in takeSample() }
+    }
+
+    func willShow() {
+        sampler.async { [self] in
+            searchedAt = Date()
+            takeSample()
+        }
     }
 
     private func takeSample() {
@@ -71,15 +79,17 @@ final class MetalPlugin: Plugin, Page {
         previousSampleAt = now
         let grouped = Dictionary(grouping: processes, by: \.group).values.map(RunningApp.init)
         let used = ProcessTable.memoryUsed()
-        let newImpacts = Dictionary(grouped.map { ($0.key, impact(of: $0)) }) { first, _ in first }
-        let newMemoryTexts = Dictionary(grouped.map { ($0.key, bytes($0.memory)) }) { first, _ in first }
+        let texts = isOnScreen ? (impacts: Dictionary(grouped.map { ($0.key, impact(of: $0)) }) { first, _ in first },
+                                  memory: Dictionary(grouped.map { ($0.key, bytes($0.memory)) }) { first, _ in first }) : nil
         let newIcons = Dictionary(grouped.compactMap(\.appPath).filter { iconsLoaded.insert($0).inserted }
             .map { ($0, NSWorkspace.shared.icon(forFile: $0)) }) { first, _ in first }
         DispatchQueue.main.async { [self] in
             apps = grouped
             memoryUsed = used
-            impacts = newImpacts
-            memoryTexts = newMemoryTexts
+            if let texts {
+                impacts = texts.impacts
+                memoryTexts = texts.memory
+            }
             appIcons.merge(newIcons) { _, new in new }
             alertAboutHeat()
             NotificationCenter.default.post(name: .pageChanged, object: self)
@@ -90,6 +100,7 @@ final class MetalPlugin: Plugin, Page {
         let keepsRows = isReturningFromActions || (query == lastSearch.query && Date().timeIntervalSince(lastSearch.at) < sampleEvery * 2)
         isReturningFromActions = false
         lastSearch = (query, Date())
+        sampler.async { [self, at = lastSearch.at] in searchedAt = at }
         let matching = apps.filter { query.isEmpty || fuzzyScore(query, $0.name) != nil }
         if !keepsRows {
             worthQuittingOrder = matching.filter { whyWorthQuitting($0) != nil }
@@ -160,7 +171,7 @@ final class MetalPlugin: Plugin, Page {
     }
 
     private func icon(for app: RunningApp) -> NSImage {
-        app.appPath.flatMap { appIcons[$0] } ?? tile(app.appPath == nil ? "terminal" : "app", .systemGray)
+        app.appPath.flatMap { appIcons[$0] } ?? tile(app.appPath == nil ? "terminal" : "app", Theme.stone)
     }
 
     func quit(_ app: RunningApp, force: Bool) {
@@ -185,7 +196,7 @@ final class MetalPlugin: Plugin, Page {
 
 final class ProcessActions: Page {
     let name: String
-    let icon = tile("cpu", .systemTeal)
+    let icon = tile("cpu", Theme.accent)
     let placeholder = "Search processes"
     let actionName = "Force Quit"
     private let app: RunningApp
@@ -200,15 +211,15 @@ final class ProcessActions: Page {
     func search(_ query: String) -> [Item] {
         let section = "\(app.name) · \(impact(of: app))"
         let quit = Item(title: "Quit \(app.name)", subtitle: app.appPath == nil ? "Sends SIGTERM" : "Asks the app to quit, like ⌘Q",
-                        action: "Quit", section: section, opens: manager, icon: { tile("xmark", .systemOrange) },
+                        action: "Quit", section: section, opens: manager, icon: { tile("xmark", Theme.accent) },
                         run: { [manager, app] in manager.quit(app, force: false) })
         let forceQuit = Item(title: "Force Quit \(app.name)", subtitle: "Kills all \(app.processes.count) processes now, unsaved work is lost",
-                             action: "Force Quit", section: section, opens: manager, icon: { tile("bolt.fill", .systemRed) },
+                             action: "Force Quit", section: section, opens: manager, icon: { tile("bolt.fill", Theme.red) },
                              run: { [manager, app] in manager.quit(app, force: true) })
         let processes = app.processes.map { process in
             Item(title: process.name, subtitle: (["pid \(process.pid)"] + [ProcessTable.workingFolder(process.pid)?.replacingOccurrences(of: NSHomeDirectory(), with: "~")].compactMap { $0 }).joined(separator: " · "),
                  badge: "\(bytes(process.memory)) · \(percent(process.cpu)) · \(power(process.watts))", action: "Force Quit", section: "Processes",
-                 opens: manager, icon: { tile("gearshape", .systemGray) }, run: { [manager] in manager.forceQuit(process) })
+                 opens: manager, icon: { tile("gearshape", Theme.stone) }, run: { [manager] in manager.forceQuit(process) })
         }
         return ([quit, forceQuit] + processes).filter { query.isEmpty || fuzzyScore(query, $0.title) != nil }
     }
