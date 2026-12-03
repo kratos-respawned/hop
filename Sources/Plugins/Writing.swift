@@ -20,7 +20,7 @@ final class WritingPlugin: NSObject, Plugin {
     }
 
     func register(in hop: PluginRegistry) {
-        hop.add(command: Command(name: "Write with AI", icon: tile("wand.and.stars", .systemPurple)) { [self] in open() })
+        hop.add(command: Command(name: "Write with AI", icon: tile("wand.and.stars", Theme.accent)) { [self] in open() })
     }
 
     func open(text: String? = nil) {
@@ -46,8 +46,9 @@ final class WritingPlugin: NSObject, Plugin {
         let dragged = hypot(releasedAt.x - pressedAt.x, releasedAt.y - pressedAt.y) > 6
         guard dragged || event.clickCount >= 2, Setting.selectionButton.isOn, AXIsProcessTrusted(),
               let app = NSWorkspace.shared.frontmostApplication, app.processIdentifier != getpid() else { return }
+        let pressPoint = CGPoint(x: pressedAt.x, y: (NSScreen.screens.first?.frame.maxY ?? 0) - pressedAt.y)
         DispatchQueue.global(qos: .userInitiated).async { [self] in
-            let text = Self.selection(in: app).text ?? ""
+            let text = Self.selection(in: app, pressedAt: pressPoint).text ?? ""
             DispatchQueue.main.async { [self] in
                 guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, hypot(NSEvent.mouseLocation.x - releasedAt.x, NSEvent.mouseLocation.y - releasedAt.y) < 20 else { return }
                 button.show(at: releasedAt) { [self] in open() }
@@ -60,10 +61,21 @@ final class WritingPlugin: NSObject, Plugin {
         open(text: text)
     }
 
-    private static func selection(in app: NSRunningApplication) -> (element: AXUIElement?, text: String?, bounds: CGRect?) {
+    private static func selection(in app: NSRunningApplication, pressedAt: CGPoint? = nil) -> (element: AXUIElement?, text: String?, bounds: CGRect?) {
         let found = focusedText(in: app.processIdentifier)
         let blank = found.text.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } ?? false
-        return found.element == nil || blank ? (nil, copiedSelection(in: app.processIdentifier), nil) : found
+        guard found.element == nil || blank else { return found }
+        // A drag that began outside the focused content (tab strip, title bar, slider) selected nothing, and ⌘C there only beeps.
+        if let pressedAt, let element = found.element, let frame = frame(of: element), !frame.contains(pressedAt) { return (nil, nil, nil) }
+        return (nil, copiedSelection(in: app.processIdentifier), nil)
+    }
+
+    private static func frame(of element: AXUIElement) -> CGRect? {
+        var origin = CGPoint.zero
+        var size = CGSize.zero
+        guard let position = attribute(element, kAXPositionAttribute), AXValueGetValue(position as! AXValue, .cgPoint, &origin),
+              let extent = attribute(element, kAXSizeAttribute), AXValueGetValue(extent as! AXValue, .cgSize, &size) else { return nil }
+        return CGRect(origin: origin, size: size)
     }
 
     // Chrome draws Google Docs on a canvas and shares nothing through Accessibility, so copy the selection with ⌘C instead.
@@ -159,24 +171,24 @@ final class WritingPopup: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         Task:
         """
     private static let actions: [Action] = [
-        ("Proofread", "checkmark.seal.fill", .systemGreen, true, "Fix spelling, grammar, capitalization and punctuation mistakes. Change nothing else: not the wording, the tone or the style. If there are no mistakes, return the text unchanged."),
-        ("Rewrite more clearly", "text.alignleft", .systemBlue, false, "Rewrite the text so it is clearer and easier to read. Keep the meaning, the tone and roughly the length."),
-        ("Make shorter", "arrow.down.right.and.arrow.up.left", .systemTeal, false, "Shorten the text to about half its length. Keep every important point, cut repetition and filler."),
-        ("Make more professional", "briefcase.fill", .systemIndigo, false, "Rewrite the text in a polite, professional tone suitable for work. Keep it direct, not stiff."),
-        ("Make friendlier", "face.smiling.fill", .systemOrange, false, "Rewrite the text in a warm, friendly, casual tone. Keep the meaning."),
-        ("Write as an email", "envelope.fill", .systemPink, false, "Turn the text or notes into a complete, ready to send email with a short subject line on the first line as 'Subject: ...', a greeting and a sign-off. Put any detail the notes don't give in [square brackets]."),
+        ("Proofread", "checkmark.seal.fill", Theme.green, true, "Fix spelling, grammar, capitalization and punctuation mistakes. Change nothing else: not the wording, the tone or the style. If there are no mistakes, return the text unchanged."),
+        ("Rewrite more clearly", "text.alignleft", Theme.accent, false, "Rewrite the text so it is clearer and easier to read. Keep the meaning, the tone and roughly the length."),
+        ("Make shorter", "arrow.down.right.and.arrow.up.left", Theme.accent, false, "Shorten the text to about half its length. Keep every important point, cut repetition and filler."),
+        ("Make more professional", "briefcase.fill", Theme.accent, false, "Rewrite the text in a polite, professional tone suitable for work. Keep it direct, not stiff."),
+        ("Make friendlier", "face.smiling.fill", Theme.accent, false, "Rewrite the text in a warm, friendly, casual tone. Keep the meaning."),
+        ("Write as an email", "envelope.fill", Theme.accent, false, "Turn the text or notes into a complete, ready to send email with a short subject line on the first line as 'Subject: ...', a greeting and a sign-off. Put any detail the notes don't give in [square brackets]."),
     ]
 
     private let width: CGFloat = 380
     private let rowHeight: CGFloat = 30
     private let panel = Panel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
     private let field = NSTextField()
-    private let divider = NSBox()
+    private let divider = Decoration(frame: NSRect(x: 0, y: 0, width: 1, height: 1), fill: Theme.border)
     private let rows = NSView()
-    private let title = label(13, .semibold)
+    private let title = label(13, .bold)
     private let spinner = NSProgressIndicator()
     private let scroll = NSTextView.scrollableTextView()
-    private let footer = label(11, .medium, .secondaryLabelColor)
+    private let footer = label(11, .regular, Theme.muted)
     private var textView: NSTextView { scroll.documentView as! NSTextView }
     private var target: Target?
     private var spot = NSRect.zero
@@ -188,39 +200,36 @@ final class WritingPopup: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     override init() {
         super.init()
         panel.level = .popUpMenu
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
+        panel.backgroundColor = Theme.background
         panel.hasShadow = true
         panel.hidesOnDeactivate = false
         panel.delegate = self
-        let background = NSVisualEffectView()
-        background.material = .popover
-        background.state = .active
-        background.wantsLayer = true
-        background.layer?.cornerRadius = 12
-        background.layer?.masksToBounds = true
+        let background = NSView()
         panel.contentView = background
 
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
-        field.font = .systemFont(ofSize: 14)
-        field.placeholderString = "Ask AI to edit, or pick an action"
+        field.font = Theme.font(14)
+        field.textColor = Theme.text
+        field.placeholderAttributedString = NSAttributedString(string: "Ask AI to edit, or pick an action", attributes: placeholderAttributes(14))
         field.usesSingleLineMode = true
         field.cell?.isScrollable = true
         field.delegate = self
-        divider.boxType = .separator
         spinner.style = .spinning
         spinner.controlSize = .small
         textView.isEditable = false
         textView.drawsBackground = false
-        textView.font = .systemFont(ofSize: 13)
-        textView.textColor = .labelColor
+        textView.font = Theme.font(13)
+        textView.textColor = Theme.text
         textView.textContainerInset = NSSize(width: 6, height: 4)
         scroll.drawsBackground = false
         scroll.borderType = .noBorder
         scroll.autohidesScrollers = true
-        [field, divider, rows, title, spinner, scroll, footer].forEach(background.addSubview)
+        let outline = Decoration(frame: NSRect(x: 0, y: 0, width: 1, height: 1), border: Theme.border)
+        outline.autoresizingMask = [.width, .height]
+        [field, divider, rows, title, spinner, scroll, footer, outline].forEach(background.addSubview)
+        (panel.fieldEditor(true, for: field) as? NSTextView)?.insertionPointColor = Theme.accent
 
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, event.window === panel else { return event }
@@ -265,7 +274,7 @@ final class WritingPopup: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     private func filter() {
         let query = field.stringValue.trimmingCharacters(in: .whitespaces)
         choices = Self.actions.filter { query.isEmpty || fuzzyScore(query, $0.title) != nil }
-        if !query.isEmpty { choices.append(("Ask: \(query)", "sparkles", .systemPurple, false, query)) }
+        if !query.isEmpty { choices.append(("Ask: \(query)", "sparkles", Theme.accent, false, query)) }
         selected = 0
         render()
     }
@@ -370,7 +379,7 @@ final class WritingPopup: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         case .pick:
             height += 1 + 12 + CGFloat(choices.count) * rowHeight
             [field, divider, rows].forEach { $0.isHidden = false }
-            field.frame = NSRect(x: 14, y: height - 33, width: width - 28, height: 22)
+            field.frame = NSRect(x: 14, y: height - 35, width: width - 28, height: 22)
             divider.frame = NSRect(x: 0, y: height - top, width: width, height: 1)
             rows.frame = NSRect(x: 6, y: footerArea + 6, width: width - 12, height: CGFloat(choices.count) * rowHeight)
             rows.subviews.forEach { $0.removeFromSuperview() }
@@ -412,9 +421,7 @@ final class WritingPopup: NSObject, NSTextFieldDelegate, NSWindowDelegate {
 
     private func choiceRow(_ choice: Action, index: Int, y: CGFloat) -> NSView {
         let row = ChoiceRow(frame: NSRect(x: 0, y: y, width: width - 12, height: rowHeight))
-        row.wantsLayer = true
-        row.layer?.cornerRadius = 6
-        row.layer?.backgroundColor = index == selected ? NSColor.labelColor.withAlphaComponent(0.1).cgColor : nil
+        row.isSelected = index == selected
         row.onClick = { [weak self] in self?.write(choice) }
         let icon = NSImageView(frame: NSRect(x: 8, y: 6, width: 18, height: 18))
         icon.image = tile(choice.symbol, choice.color)
@@ -459,21 +466,16 @@ private final class SelectionButton: NSObject {
     override init() {
         super.init()
         panel.level = .popUpMenu
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
+        panel.backgroundColor = Theme.background
         panel.hasShadow = true
         panel.hidesOnDeactivate = false
-        let background = NSVisualEffectView(frame: panel.contentLayoutRect)
-        background.material = .popover
-        background.state = .active
-        background.wantsLayer = true
-        background.layer?.cornerRadius = 8
-        background.layer?.masksToBounds = true
+        let background = NSView(frame: panel.contentLayoutRect)
+        background.addSubview(Decoration(frame: background.bounds, border: Theme.border))
         let button = NSButton(frame: background.bounds)
         button.isBordered = false
         button.image = NSImage(systemSymbolName: "wand.and.stars", accessibilityDescription: "Write with AI")?
             .withSymbolConfiguration(.init(pointSize: 14, weight: .semibold))
-        button.contentTintColor = .systemPurple
+        button.contentTintColor = Theme.accent
         button.toolTip = "Write with AI"
         button.target = self
         button.action = #selector(clicked)
@@ -502,6 +504,15 @@ private final class SelectionButton: NSObject {
 
 private final class ChoiceRow: NSView {
     var onClick: (() -> Void)?
+    var isSelected = false
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard isSelected else { return }
+        Theme.hover.setFill()
+        bounds.fill()
+        Theme.accent.setFill()
+        NSRect(x: 0, y: 0, width: 2, height: bounds.height).fill()
+    }
 
     override func mouseDown(with event: NSEvent) {
         onClick?()
