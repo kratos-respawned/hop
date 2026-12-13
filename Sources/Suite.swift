@@ -2,12 +2,40 @@ import Foundation
 import Security
 
 /// A private line between the suite's apps, so a site login goes only to the real, running app it is meant for.
-/// Masks and Hop keep identical copies of this file.
+/// Rook and Hop keep identical copies of this file.
 enum Suite {
     static let service = "dev.hop.launcher.suite"
 
     enum Request: Codable {
         case download(address: URL, login: String)
+        /// An agent's download: Hop starts it without the picker and reports on the same line until it ends. An empty login means none.
+        case fetch(address: URL, login: String, quality: String, folder: String?)
+    }
+
+    struct Progress: Codable {
+        enum State: String, Codable { case running, done, failed }
+        var state: State
+        var title = ""
+        var progress = ""
+        var file: String?
+        var bytes: Int?
+        var seconds: Int?
+        var failure: String?
+    }
+
+    /// The line a request came on, for sending progress back. A finished or failed progress closes it.
+    struct Reply {
+        fileprivate let line: xpc_connection_t
+
+        func send(_ progress: Progress) {
+            guard let body = try? JSONEncoder().encode(progress) else { return }
+            let message = xpc_dictionary_create(nil, nil, 0)
+            body.withUnsafeBytes { xpc_dictionary_set_data(message, "progress", $0.baseAddress!, body.count) }
+            xpc_connection_send_message(line, message)
+            if progress.state != .running { end() }
+        }
+
+        func end() { xpc_connection_send_barrier(line) { xpc_connection_cancel(line) } }
     }
 
     /// Built from this app's own team, so an ad hoc build has no rule and the line stays off.
@@ -42,23 +70,24 @@ enum Suite {
     }
 
     /// Takes requests from the given apps on a private line, whose address the meeting point hands only to suite apps.
-    static func listen(to apps: [String], handle: @escaping (Request) -> Void) {
+    static func listen(to apps: [String], handle: @escaping (Request, Reply) -> Void) {
         guard let rule = rule(for: apps) else { return }
         let listener = xpc_connection_create(nil, .main)
         guard xpc_connection_set_peer_code_signing_requirement(listener, rule) == 0 else { return }
         xpc_connection_set_event_handler(listener) { peer in
             guard xpc_get_type(peer) == XPC_TYPE_CONNECTION else { return }
             xpc_connection_set_target_queue(peer, .main)
+            var answered = false
             xpc_connection_set_event_handler(peer) { message in
                 guard xpc_get_type(message) == XPC_TYPE_DICTIONARY else { return xpc_connection_cancel(peer) }
-                guard let from = sender(of: message), apps.contains(from) else { return }
+                guard !answered, let from = sender(of: message), apps.contains(from) else { return }
                 if let word = xpc_dictionary_get_string(message, "hello") {
                     let welcome = xpc_dictionary_create(nil, nil, 0)
                     xpc_dictionary_set_string(welcome, "welcome", word)
                     xpc_connection_send_message(peer, welcome)
                 } else if let request = decoded(message) {
-                    handle(request)
-                    xpc_connection_cancel(peer)
+                    answered = true
+                    handle(request, Reply(line: peer))
                 }
             }
             xpc_connection_activate(peer)
@@ -78,13 +107,13 @@ enum Suite {
     }
 
     /// Sends the request only after the app answered the hello with this line's word and passed the checks.
-    /// `done` runs once on the main queue, false when nothing was sent.
-    static func send(_ request: Request, to app: String, done: @escaping (Bool) -> Void) {
+    /// `done` runs once on the main queue, false when nothing was sent. With `replies`, the line stays open for progress until it ends.
+    static func send(_ request: Request, to app: String, replies: ((Progress) -> Void)? = nil, done: @escaping (Bool) -> Void) {
         guard let rule = rule(for: [app]), let body = try? JSONEncoder().encode(request) else { return done(false) }
         let word = UUID().uuidString
         let meeting = xpc_connection_create_mach_service(service, .main, 0)
         var direct: xpc_connection_t?
-        var finished = false
+        var finished = false, sent = false, ended = false
         func finish(_ sent: Bool) {
             guard !finished else { return }
             finished = true
@@ -100,6 +129,19 @@ enum Suite {
             xpc_connection_set_target_queue(line, .main)
             guard xpc_connection_set_peer_code_signing_requirement(line, rule) == 0 else { return finish(false) }
             xpc_connection_set_event_handler(line) { reply in
+                if sent {
+                    guard let replies, !ended else { return }
+                    guard xpc_get_type(reply) == XPC_TYPE_DICTIONARY else {
+                        ended = true
+                        return replies(Progress(state: .failed, failure: "\(app) closed the line before the download ended"))
+                    }
+                    guard sender(of: reply) == app, let progress = decodedProgress(reply) else { return }
+                    if progress.state != .running {
+                        ended = true
+                        xpc_connection_cancel(line)
+                    }
+                    return replies(progress)
+                }
                 guard !finished else { return }
                 guard xpc_get_type(reply) == XPC_TYPE_DICTIONARY, sender(of: reply) == app,
                       xpc_dictionary_get_string(reply, "welcome").map({ String(cString: $0) }) == word
@@ -107,7 +149,8 @@ enum Suite {
                 let message = xpc_dictionary_create(nil, nil, 0)
                 body.withUnsafeBytes { xpc_dictionary_set_data(message, "request", $0.baseAddress!, body.count) }
                 xpc_connection_send_message(line, message)
-                xpc_connection_send_barrier(line) { xpc_connection_cancel(line) }
+                if replies == nil { xpc_connection_send_barrier(line) { xpc_connection_cancel(line) } }
+                sent = true
                 finish(true)
             }
             xpc_connection_activate(line)
@@ -126,5 +169,11 @@ enum Suite {
         var length = 0
         guard let bytes = xpc_dictionary_get_data(message, "request", &length) else { return nil }
         return try? JSONDecoder().decode(Request.self, from: Data(bytes: bytes, count: length))
+    }
+
+    private static func decodedProgress(_ message: xpc_object_t) -> Progress? {
+        var length = 0
+        guard let bytes = xpc_dictionary_get_data(message, "progress", &length) else { return nil }
+        return try? JSONDecoder().decode(Progress.self, from: Data(bytes: bytes, count: length))
     }
 }

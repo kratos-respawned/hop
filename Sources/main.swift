@@ -37,10 +37,13 @@ if !SetupPlugin.isDone { DispatchQueue.main.async { launcher.toggle(setup) } }
 
 try? SMAppService.mainApp.register()
 try? SMAppService.agent(plistName: Suite.service + ".plist").register()
-Suite.listen(to: ["dev.masks.browser"]) { request in
+Suite.listen(to: ["dev.rook.browser"]) { request, reply in
     switch request {
     case .download(let address, let login):
+        reply.end()
         if let page = downloads.page(downloading: address.absoluteString, login: login) { launcher.present(page) }
+    case .fetch(let address, let login, let quality, let folder):
+        downloads.fetch(address.absoluteString, login: login, quality: quality, folder: folder, report: reply.send)
     }
 }
 app.run()

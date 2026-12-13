@@ -61,10 +61,9 @@ final class DownloadsPlugin: Plugin, SearchProvider, LinkOpener {
         let options: [String]
         let fileSuffix: String
 
-        // Up to 1080p YouTube still has h264, which QuickTime and every phone play; above that it is only VP9 or AV1.
+        /// The site's best format at that height, whatever its codec; makePlayable turns VP9 or AV1 into h264 afterwards.
         static func video(height: Int) -> Quality {
-            Quality(label: "\(height)p", options: ["-S", height <= 1080 ? "res:\(height),vcodec:h264,acodec:m4a" : "res:\(height),ext:mp4:m4a",
-                                                  "--merge-output-format", "mp4"], fileSuffix: " \(height)p")
+            Quality(label: "\(height)p", options: ["-S", "res:\(height),ext:mp4:m4a", "--merge-output-format", "mp4"], fileSuffix: " \(height)p")
         }
 
         static let audio = [Quality(label: "m4a", detail: "Original audio, no re-encode", options: ["-f", "ba[ext=m4a]/ba", "-x", "--audio-format", "m4a"], fileSuffix: ""),
@@ -78,6 +77,7 @@ final class DownloadsPlugin: Plugin, SearchProvider, LinkOpener {
         var title: String
         var progress = "Starting"
         var file: URL?
+        var seconds: Int?
         var failure: String?
         var process: Process?
 
@@ -105,11 +105,13 @@ final class DownloadsPlugin: Plugin, SearchProvider, LinkOpener {
     private var details: [String: Details] = [:]
     private var lastProgressPost = Date.distantPast
     private var fetchClock: Timer?
-    /// Site cookies Masks handed over on the suite line, for posts only a signed-in account sees. Kept in memory only, until the download ends.
+    /// Site cookies Rook handed over on the suite line, for posts only a signed-in account sees. Kept in memory only, until the download ends.
     private var logins: [String: String] = [:]
     private let folder = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
     private let tools = ["/opt/homebrew/bin", "/usr/local/bin"]
-    private lazy var ytDlp = tools.map { $0 + "/yt-dlp" }.first(where: FileManager.default.isExecutableFile)
+    private lazy var ytDlp = self.tool("yt-dlp")
+    private lazy var ffmpeg = self.tool("ffmpeg")
+    private lazy var ffprobe = self.tool("ffprobe")
     private static let videoSites = ["youtube.com", "youtu.be", "instagram.com", "x.com", "twitter.com", "reddit.com", "vimeo.com",
                                      "facebook.com", "fb.watch", "tiktok.com", "twitch.tv", "soundcloud.com", "dailymotion.com", "linkedin.com"]
 
@@ -131,6 +133,19 @@ final class DownloadsPlugin: Plugin, SearchProvider, LinkOpener {
         if details[text]?.failure != nil { details[text] = nil }
         if let login { logins[text] = login }
         return QualityPage(name: "Download", placeholder: "Video or audio") { [self] in choices(text, url) }
+    }
+
+    /// An agent's download through Rook: no picker, and progress goes back on the suite line. best is the pick the picker recommends.
+    func fetch(_ link: String, login: String, quality: String, folder: String?, report: @escaping (Suite.Progress) -> Void) {
+        func fail(_ reason: String) { report(Suite.Progress(state: .failed, failure: reason)) }
+        guard ytDlp != nil else { return fail("yt-dlp isn't in /opt/homebrew/bin or /usr/local/bin") }
+        guard let url = URL(string: link), ["http", "https"].contains(url.scheme) else { return fail("Hop downloads only http and https addresses") }
+        let target = folder.map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath, isDirectory: true) } ?? self.folder
+        guard target.path.hasPrefix("/") else { return fail("The folder must be a full path, like ~/Movies/clips") }
+        do { try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true) } catch { return fail(error.localizedDescription) }
+        if !login.isEmpty { logins[link] = login }
+        if quality == "audio" { return start(link, kind: .audio, quality: Quality.audio[0], into: target, report: report) }
+        start(link, kind: .video, quality: Quality.video(height: Int(quality) ?? 1080), into: target, report: report)
     }
 
     func search(_ query: String) -> [Item] {
@@ -313,36 +328,82 @@ final class DownloadsPlugin: Plugin, SearchProvider, LinkOpener {
         return total < 60 ? "\(total)s" : "\(total / 60)m \(total % 60)s"
     }
 
-    private func start(_ link: String, kind: Kind, quality: Quality, isRetry: Bool = false) {
+    private func start(_ link: String, kind: Kind, quality: Quality, into chosenFolder: URL? = nil, report: ((Suite.Progress) -> Void)? = nil, isRetry: Bool = false) {
         guard let ytDlp else { return }
         let download = Download(url: link, kind: kind, quality: quality.label, title: details[link]?.title.isEmpty == false ? details[link]!.title : link)
         downloads.append(download)
+        func reportNow() {
+            guard let report else { return }
+            let state: Suite.Progress.State = download.failure != nil ? .failed : download.file != nil && download.process?.isRunning != true ? .done : .running
+            let bytes = download.file.flatMap { try? $0.resourceValues(forKeys: [.fileSizeKey]).fileSize }
+            report(Suite.Progress(state: state, title: download.title, progress: download.progress, file: download.file?.path, bytes: bytes,
+                                  seconds: download.seconds, failure: download.failure))
+        }
         let arguments = quality.options + kind.sponsorOptions + ["--no-playlist", "--newline", "--progress", "--no-warnings",
                                         "--progress-template", "download:HOP %(progress._percent_str)s · %(progress._speed_str)s · %(progress._eta_str)s left",
-                                        "--print", "before_dl:HOPTITLE %(title)s", "--print", "after_move:HOPFILE %(filepath)s",
-                                        "-P", folder.path, "-o", "%(title).150B [%(id)s]\(quality.fileSuffix)\(kind.fileSuffix).%(ext)s", link]
+                                        "--print", "before_dl:HOPTITLE %(title)s", "--print", "after_move:HOPLENGTH %(duration)s", "--print", "after_move:HOPFILE %(filepath)s",
+                                        "-P", (chosenFolder ?? folder).path, "-o", "%(title).150B [%(id)s]\(quality.fileSuffix)\(kind.fileSuffix).%(ext)s", link]
         download.process = run(ytDlp, arguments, login: logins[link], eachLine: { [self] line in
             if line.hasPrefix("HOPTITLE ") { download.title = String(line.dropFirst(9)) }
             else if line.hasPrefix("HOPFILE ") { download.file = URL(fileURLWithPath: String(line.dropFirst(8))) }
+            else if line.hasPrefix("HOPLENGTH ") { download.seconds = Double(line.dropFirst(10)).map { Int($0.rounded()) } }
             else if line.hasPrefix("HOP ") { download.progress = line.dropFirst(4).replacingOccurrences(of: "  ", with: " ").trimmingCharacters(in: .whitespaces) }
             else if line.hasPrefix("[SponsorBlock]") || line.hasPrefix("[Merger]") || line.hasPrefix("[ExtractAudio]") || line.hasPrefix("[ModifyChapters]") {
                 download.progress = "Finishing"
             } else { return }
-            if Date().timeIntervalSince(lastProgressPost) > 0.4 { lastProgressPost = Date(); changed() }
+            if Date().timeIntervalSince(lastProgressPost) > 0.4 { lastProgressPost = Date(); changed(); reportNow() }
         }) { [self] _, errors in
             // YouTube now and then rejects a stream link it just handed out; a fresh run gets a new one.
             if !isRetry, download.file == nil, download.failure == nil, errors.contains("HTTP Error 403") {
                 downloads.removeAll { $0 === download }
-                return start(link, kind: kind, quality: quality, isRetry: true)
+                return start(link, kind: kind, quality: quality, into: chosenFolder, report: report, isRetry: true)
             }
             if download.file == nil && download.failure == nil {
                 download.failure = errors.split(separator: "\n").last { $0.hasPrefix("ERROR") }.map { String($0.dropFirst(7)) } ?? "yt-dlp stopped"
             }
             logins[link] = nil
-            notify(download)
-            changed()
+            func finish() {
+                notify(download)
+                changed()
+                reportNow()
+            }
+            guard kind != .audio, download.failure == nil, download.file != nil else { return finish() }
+            makePlayable(download, then: finish)
         }
         changed()
+        reportNow()
+    }
+
+    private func tool(_ name: String) -> String? { tools.map { $0 + "/" + name }.first(where: FileManager.default.isExecutableFile) }
+
+    /// Sites hand out VP9, AV1 or Opus, which QuickTime and phones won't play, so those become h264 and AAC on the Mac's hardware encoder.
+    private func makePlayable(_ download: Download, then done: @escaping () -> Void) {
+        guard let file = download.file, let ffmpeg, let ffprobe else { return done() }
+        download.process = run(ffprobe, ["-v", "error", "-show_entries", "stream=codec_name,codec_type", "-of", "csv=p=0", file.path]) { [self] output, _ in
+            let streams = output.split(separator: "\n").map { $0.split(separator: ",").map(String.init) }
+            let video = streams.first { $0.last == "video" }?.first, audio = streams.first { $0.last == "audio" }?.first
+            let videoPlays = video.map { ["h264", "hevc"].contains($0) } ?? true, audioPlays = audio.map { ["aac", "mp3", "alac"].contains($0) } ?? true
+            guard !(videoPlays && audioPlays), download.failure == nil else { return done() }
+            download.progress = "Converting to h264"
+            changed()
+            let converted = file.deletingPathExtension().appendingPathExtension("converting.mp4")
+            let videoOptions = videoPlays ? ["-c:v", "copy"] : ["-c:v", "h264_videotoolbox", "-q:v", "65", "-pix_fmt", "yuv420p"]
+            let audioOptions = audioPlays ? ["-c:a", "copy"] : ["-c:a", "aac", "-b:a", "192k"]
+            let conversion = run(ffmpeg, ["-v", "error", "-y", "-i", file.path, "-map", "0:v:0", "-map", "0:a:0?"] + videoOptions + audioOptions + ["-movflags", "+faststart", converted.path]) { _, errors in
+                let files = FileManager.default
+                if download.failure == nil, files.fileExists(atPath: converted.path), download.process?.terminationStatus == 0 {
+                    let final = file.deletingPathExtension().appendingPathExtension("mp4")
+                    try? files.removeItem(at: file)
+                    try? files.moveItem(at: converted, to: final)
+                    download.file = final
+                } else {
+                    try? files.removeItem(at: converted)
+                    download.failure = download.failure ?? "Saved \(file.lastPathComponent), but converting it failed: \(errors.split(separator: "\n").last ?? "ffmpeg stopped")"
+                }
+                done()
+            }
+            download.process = conversion
+        }
     }
 
     @discardableResult
