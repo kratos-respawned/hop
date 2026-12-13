@@ -13,6 +13,7 @@ let plugins = PluginManager([HopPlugin(), SettingsPlugin(), setup, writing, Deco
 let mainSearch = MainSearch(plugins: plugins)
 let launcher = Launcher(pages: [mainSearch] + plugins.pages)
 
+let killSwitch = KillSwitch()
 HotKeys.listen()
 HotKeys.add(writing.hotkey) { writing.open() }
 OpenShortcut.id = HotKeys.add(OpenShortcut.current) { launcher.toggle(SetupPlugin.isDone ? mainSearch : setup) }
