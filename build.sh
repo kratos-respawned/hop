@@ -2,7 +2,7 @@
 set -e
 cd "$(dirname "$0")"
 mkdir -p build/Hop.app/Contents/MacOS build/Hop.app/Contents/Resources build/Hop.app/Contents/Library/LaunchAgents
-swiftc checks/main.swift Sources/Fuzzy.swift Sources/Plugins/Math.swift -o build/check && build/check
+swiftc checks/main.swift Sources/Fuzzy.swift Sources/Plugins/Math.swift Sources/LoadAlarm.swift -o build/check && build/check
 cp Info.plist build/Hop.app/Contents/
 cp Resources/Hop.icns Resources/JetBrainsMono.woff2 build/Hop.app/Contents/Resources/
 cp -R Resources/Fonts build/Hop.app/Contents/Resources/

@@ -1,5 +1,4 @@
 import AppKit
-import UserNotifications
 
 final class MetalPlugin: Plugin, Page {
     let name = "Metal Manager"
@@ -15,10 +14,6 @@ final class MetalPlugin: Plugin, Page {
     private let memoryNearlyFull = 0.85
     private let worthQuittingWhenNearlyFull: UInt64 = 1_000_000_000
     private let worthQuittingLimit = 5
-    private let alertCPU = 80.0
-    private let alertAfter: TimeInterval = 120
-    private var hotSince: [String: Date] = [:]
-    private var alerted: Set<String> = []
     private var apps: [RunningApp] = []
     private var memoryUsed: UInt64 = 0
     private var impacts: [String: String] = [:]
@@ -91,7 +86,6 @@ final class MetalPlugin: Plugin, Page {
                 memoryTexts = texts.memory
             }
             appIcons.merge(newIcons) { _, new in new }
-            alertAboutHeat()
             NotificationCenter.default.post(name: .pageChanged, object: self)
         }
     }
@@ -124,31 +118,6 @@ final class MetalPlugin: Plugin, Page {
 
     func didSelect(_ item: Item, query: String) {
         isReturningFromActions = true
-    }
-
-    private func alertAboutHeat() {
-        let hot = apps.filter { $0.cpu >= alertCPU && $0.appPath != Bundle.main.bundlePath }
-        let hotKeys = Set(hot.map(\.key))
-        hotSince = hotSince.filter { hotKeys.contains($0.key) }
-        alerted.formIntersection(hotKeys)
-        for app in hot where !alerted.contains(app.key) {
-            let since = hotSince[app.key] ?? Date()
-            hotSince[app.key] = since
-            guard Date().timeIntervalSince(since) >= alertAfter else { continue }
-            alerted.insert(app.key)
-            notify(app)
-        }
-    }
-
-    private func notify(_ app: RunningApp) {
-        let content = UNMutableNotificationContent()
-        content.title = "\(app.name) is heating your Mac"
-        content.body = "\(percent(app.cpu)) CPU for over 2 minutes. Type metal in Hop to quit it."
-        let center = UNUserNotificationCenter.current()
-        center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
-            guard granted else { return }
-            center.add(UNNotificationRequest(identifier: app.key, content: content, trigger: nil))
-        }
     }
 
     private func whyWorthQuitting(_ app: RunningApp) -> String? {
