@@ -10,6 +10,8 @@ enum Suite {
         case download(address: URL, login: String)
         /// An agent's download: Hop starts it without the picker and reports on the same line until it ends. An empty login means none.
         case fetch(address: URL, login: String, quality: String, folder: String?)
+        /// Hop to Rook: one of Rook's page processes has held this much memory, counting what macOS compressed or swapped out, which Rook's sandbox can't read.
+        case heavyPage(pid: Int32, footprint: UInt64, seconds: Int)
     }
 
     struct Progress: Codable {

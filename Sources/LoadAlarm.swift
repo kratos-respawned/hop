@@ -87,3 +87,27 @@ struct LoadAlarm {
 private func bytes(_ count: UInt64) -> String {
     ByteCountFormatter.string(fromByteCount: Int64(count), countStyle: .memory)
 }
+
+/// Rook's page processes that held too much memory for too long. Each is reported again every grace period while it stays over,
+/// so a report that didn't get through is sent again.
+struct HeavyPages {
+    let limit: UInt64
+    let grace: TimeInterval = 10
+    private var heavySince: [pid_t: TimeInterval] = [:]
+    private var reportedAt: [pid_t: TimeInterval] = [:]
+
+    init(ram: UInt64) { limit = max(3 << 30, ram / 4) }
+
+    mutating func check(_ pages: [HogProcess], at now: TimeInterval) -> [(page: HogProcess, seconds: Int)] {
+        let heavy = pages.filter { $0.memory > limit }
+        heavySince = heavySince.filter { pid, _ in heavy.contains { $0.pid == pid } }
+        reportedAt = reportedAt.filter { pid, _ in heavy.contains { $0.pid == pid } }
+        return heavy.compactMap { page in
+            let since = heavySince[page.pid] ?? now
+            heavySince[page.pid] = since
+            guard now - (reportedAt[page.pid] ?? since) >= grace else { return nil }
+            reportedAt[page.pid] = now
+            return (page, Int(now - since))
+        }
+    }
+}

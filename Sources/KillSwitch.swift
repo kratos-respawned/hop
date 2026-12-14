@@ -13,8 +13,9 @@ final class KillSwitch: NSObject, UNUserNotificationCenterDelegate {
     private let queue = DispatchQueue(label: "kill-switch", qos: .userInteractive)
     private lazy var ticker = DispatchSource.makeTimerSource(queue: queue)
     private var alarm = LoadAlarm(ram: ProcessInfo.processInfo.physicalMemory)
+    private var heavyPages = HeavyPages(ram: ProcessInfo.processInfo.physicalMemory)
     private var pids = [pid_t](repeating: 0, count: 8192)
-    private var owners: [pid_t: (key: String, name: String)?] = [:]
+    private var owners: [pid_t: Owner?] = [:]
     private var cpuTimes: [pid_t: UInt64] = [:]
     private var checkedAt = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
     private let nanosecondsPerTick: Double = {
@@ -43,7 +44,8 @@ final class KillSwitch: NSObject, UNUserNotificationCenterDelegate {
         let count = max(Int(proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.size))), 0)
         var groups: [String: (name: String, processes: [HogProcess])] = [:]
         var times: [pid_t: UInt64] = [:]
-        var known: [pid_t: (key: String, name: String)?] = [:]
+        var known: [pid_t: Owner?] = [:]
+        var rookPages: [HogProcess] = []
         for pid in pids.prefix(count) {
             let owner = owners[pid] ?? owner(of: pid)
             known[pid] = .some(owner)
@@ -57,28 +59,36 @@ final class KillSwitch: NSObject, UNUserNotificationCenterDelegate {
             times[pid] = cpuTime
             let previous = cpuTimes[pid] ?? cpuTime
             let cpu = cpuTime > previous ? Double(cpuTime - previous) / elapsed * 100 : 0
-            groups[owner.key, default: (owner.name, [])].processes.append(HogProcess(pid: pid, memory: usage.ri_phys_footprint, cpu: cpu))
+            let process = HogProcess(pid: pid, memory: usage.ri_phys_footprint, cpu: cpu)
+            groups[owner.key, default: (owner.name, [])].processes.append(process)
+            if owner.isRookPage { rookPages.append(process) }
         }
         cpuTimes = times
         owners = known
         let reading = LoadReading(at: Double(now) / 1e9, pressure: pressure(), swapUsed: swapUsed(),
                                   hogs: groups.map { Hog(key: $0.key, name: $0.value.name, processes: $0.value.processes) })
         if let warning = alarm.check(reading) { post(warning) }
+        for (page, seconds) in heavyPages.check(rookPages, at: reading.at) {
+            DispatchQueue.main.async {
+                Suite.send(.heavyPage(pid: page.pid, footprint: page.memory, seconds: seconds), to: "dev.rook.browser") { _ in }
+            }
+        }
     }
 
-    private func owner(of pid: pid_t) -> (key: String, name: String)? {
+    private func owner(of pid: pid_t) -> Owner? {
         guard pid != getpid(), let info = bsdInfo(pid), info.pbi_uid == getuid() else { return nil }
         var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
         guard proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 else { return nil }
         let path = String(cString: buffer)
         if path.contains(".xpc/") {
             guard let responsible = responsiblePid?(pid), responsible != pid, responsible > 1 else { return nil }
-            return owners[responsible] ?? owner(of: responsible)
+            guard let app = owners[responsible] ?? owner(of: responsible) else { return nil }
+            return Owner(key: app.key, name: app.name, isRookPage: app.key.hasSuffix("/Rook.app") && path.contains("/com.apple.WebKit.WebContent.xpc/"))
         }
         guard !path.hasPrefix(Bundle.main.bundlePath + "/"), !systemFolders.contains(where: path.hasPrefix) else { return nil }
         let identity = ProcessTable.identify(pid)
         let name = identity.appPath.map { ($0 as NSString).lastPathComponent.replacingOccurrences(of: ".app", with: "") } ?? identity.name
-        return (identity.appPath ?? "\(pid)", name)
+        return Owner(key: identity.appPath ?? "\(pid)", name: name, isRookPage: false)
     }
 
     private func pressure() -> MemoryPressure {
@@ -127,6 +137,12 @@ final class KillSwitch: NSObject, UNUserNotificationCenterDelegate {
                                 withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
         completionHandler(notification.request.content.categoryIdentifier == category ? [.banner, .sound] : [])
     }
+}
+
+private struct Owner {
+    let key: String
+    let name: String
+    let isRookPage: Bool
 }
 
 private func bsdInfo(_ pid: pid_t) -> proc_bsdinfo? {

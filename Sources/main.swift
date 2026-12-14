@@ -45,6 +45,8 @@ Suite.listen(to: ["dev.rook.browser"]) { request, reply in
         if let page = downloads.page(downloading: address.absoluteString, login: login) { launcher.present(page) }
     case .fetch(let address, let login, let quality, let folder):
         downloads.fetch(address.absoluteString, login: login, quality: quality, folder: folder, report: reply.send)
+    case .heavyPage:
+        reply.end()
     }
 }
 app.run()
