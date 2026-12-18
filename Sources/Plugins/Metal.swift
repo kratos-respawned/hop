@@ -143,6 +143,12 @@ final class MetalPlugin: Plugin, Page {
         app.appPath.flatMap { appIcons[$0] } ?? tile(app.appPath == nil ? "terminal" : "app", Theme.stone)
     }
 
+    /// The app's own page, or the whole list when it has quit since.
+    func page(forApp appPath: String?, name: String) -> Page {
+        guard let app = apps.first(where: { $0.key == appPath ?? name }) else { return self }
+        return ProcessActions(app: app, manager: self)
+    }
+
     func quit(_ app: RunningApp, force: Bool) {
         let running = app.appPath.flatMap { path in NSWorkspace.shared.runningApplications.first { $0.bundleURL?.path == path } }
         if let running, !force {

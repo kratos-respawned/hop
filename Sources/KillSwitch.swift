@@ -18,13 +18,15 @@ final class KillSwitch: NSObject, UNUserNotificationCenterDelegate {
     private var owners: [pid_t: Owner?] = [:]
     private var cpuTimes: [pid_t: UInt64] = [:]
     private var checkedAt = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
+    private let showApp: (_ appPath: String?, _ name: String) -> Void
     private let nanosecondsPerTick: Double = {
         var timebase = mach_timebase_info_data_t()
         mach_timebase_info(&timebase)
         return Double(timebase.numer) / Double(timebase.denom)
     }()
 
-    override init() {
+    init(showApp: @escaping (_ appPath: String?, _ name: String) -> Void) {
+        self.showApp = showApp
         super.init()
         guard Bundle.main.bundleIdentifier != nil else { return }
         let center = UNUserNotificationCenter.current()
@@ -109,7 +111,7 @@ final class KillSwitch: NSObject, UNUserNotificationCenterDelegate {
         content.title = warning.title
         content.body = warning.body
         content.categoryIdentifier = category
-        content.userInfo = ["targets": warning.pids.compactMap { pid in bsdInfo(pid).map { [Int(pid), startTime($0)] } }]
+        content.userInfo = ["app": warning.name, "appPath": warning.key.hasPrefix("/") ? warning.key : "", "targets": warning.pids.compactMap { pid in bsdInfo(pid).map { [Int(pid), startTime($0)] } }]
         let center = UNUserNotificationCenter.current()
         center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
             guard granted else { return }
@@ -120,8 +122,12 @@ final class KillSwitch: NSObject, UNUserNotificationCenterDelegate {
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                 withCompletionHandler completionHandler: @escaping () -> Void) {
         let content = response.notification.request.content
-        if content.categoryIdentifier == category,
-           [forceQuit, UNNotificationDefaultActionIdentifier].contains(response.actionIdentifier),
+        if content.categoryIdentifier == category, response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+           let name = content.userInfo["app"] as? String {
+            let path = content.userInfo["appPath"] as? String
+            DispatchQueue.main.async { [showApp] in showApp(path?.isEmpty == false ? path : nil, name) }
+        }
+        if content.categoryIdentifier == category, response.actionIdentifier == forceQuit,
            let targets = content.userInfo["targets"] as? [[Int]] {
             for target in targets where target.count == 2 {
                 let pid = pid_t(target[0])

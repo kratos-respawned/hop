@@ -27,6 +27,7 @@ struct LoadReading {
 
 struct LoadWarning: Equatable {
     let key: String
+    let name: String
     let title: String
     let body: String
     let pids: [pid_t]
@@ -78,9 +79,9 @@ struct LoadAlarm {
         let title = "\(hog.name) is using \(amount)"
         let worst = hog.processes.max { measure($0) < measure($1) }!
         if hog.processes.count > 1 && measure(worst) >= hog.processes.map(measure).reduce(0, +) * loneOffenderShare {
-            return LoadWarning(key: hog.key, title: title, body: "Click to force quit the one \(hog.name) process behind it.", pids: [worst.pid])
+            return LoadWarning(key: hog.key, name: hog.name, title: title, body: "Force Quit stops the one \(hog.name) process behind it. Click to see it in Metal Manager.", pids: [worst.pid])
         }
-        return LoadWarning(key: hog.key, title: title, body: "Click to force quit \(hog.name).", pids: hog.processes.map(\.pid))
+        return LoadWarning(key: hog.key, name: hog.name, title: title, body: "Force Quit stops \(hog.name). Click to see it in Metal Manager.", pids: hog.processes.map(\.pid))
     }
 }
 

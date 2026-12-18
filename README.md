@@ -88,7 +88,7 @@ Start dragging files from Finder, the Desktop or any app and an island springs o
 
 Shows CPU and memory grouped by app, so Chrome's 20 helpers count as one row. The memory number is the same footprint Activity Monitor shows. Each row also shows the share of RAM, CPU and power in watts, read from the kernel through libproc in about 3 ms for every process.
 
-When something is heavy, a Worth quitting section comes first. It lists apps above 40% CPU, apps holding a fifth of your RAM, and every app above 1 GB once memory is 85% full. If one app stays above 80% CPU for 2 minutes, Hop sends a notification. Enter offers Quit, Force Quit, or force quitting a single process. Each process shows its folder, so you can tell which `node` belongs to which project.
+When something is heavy, a Worth quitting section comes first. It lists apps above 40% CPU, apps holding a fifth of your RAM, and every app above 1 GB once memory is 85% full. When one app keeps a core busy for 2 minutes, or holds a big share of RAM while memory runs out, Hop sends a notification: Force Quit on it kills the app, and clicking it opens the app here. Enter offers Quit, Force Quit, or force quitting a single process. Each process shows its folder, so you can tell which `node` belongs to which project.
 
 </details>
 
