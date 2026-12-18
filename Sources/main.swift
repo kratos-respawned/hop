@@ -8,12 +8,12 @@ if ProcessInfo.processInfo.environment["XPC_SERVICE_NAME"] == Suite.service { Me
 let app = NSApplication.shared
 // The first file size shown loads ICU data for ~12 ms; pay it off the main thread.
 DispatchQueue.global(qos: .utility).async { _ = ByteCountFormatter.string(fromByteCount: 1, countStyle: .file) }
-let writing = WritingPlugin(), setup = SetupPlugin(), downloads = DownloadsPlugin(), shelf = ShelfPlugin()
-let plugins = PluginManager([HopPlugin(), SettingsPlugin(), setup, writing, DecodePlugin(), DictionaryPlugin(), downloads, CalculatorPlugin(), AppsPlugin(), ClipboardPlugin(), ClaudePlugin(), WorktreePlugin(), MetalPlugin(), PortPlugin(), shelf, SharePlugin(shelf: shelf), WallpapersPlugin(), DigestPlugin(), FilesPlugin()])
+let writing = WritingPlugin(), setup = SetupPlugin(), downloads = DownloadsPlugin(), shelf = ShelfPlugin(), metal = MetalPlugin()
+let plugins = PluginManager([HopPlugin(), SettingsPlugin(), setup, writing, DecodePlugin(), DictionaryPlugin(), downloads, CalculatorPlugin(), AppsPlugin(), ClipboardPlugin(), ClaudePlugin(), WorktreePlugin(), metal, PortPlugin(), shelf, SharePlugin(shelf: shelf), WallpapersPlugin(), DigestPlugin(), FilesPlugin()])
 let mainSearch = MainSearch(plugins: plugins)
 let launcher = Launcher(pages: [mainSearch] + plugins.pages)
 
-let killSwitch = KillSwitch()
+let killSwitch = KillSwitch { appPath, name in launcher.present(metal.page(forApp: appPath, name: name)) }
 HotKeys.listen()
 HotKeys.add(writing.hotkey) { writing.open() }
 OpenShortcut.id = HotKeys.add(OpenShortcut.current) { launcher.toggle(SetupPlugin.isDone ? mainSearch : setup) }
