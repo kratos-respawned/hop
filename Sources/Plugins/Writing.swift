@@ -5,13 +5,9 @@ final class WritingPlugin: NSObject, Plugin {
     let hotkey = HotKey(key: kVK_ANSI_W, modifiers: optionKey, label: "⌥ W")
     private var lastApp: NSRunningApplication?
     private let popup = WritingPopup()
-    private let button = SelectionButton()
-    private var pressedAt = NSPoint.zero
 
     override init() {
         super.init()
-        UserDefaults.standard.register(defaults: [Setting.selectionButton.key: true])
-        NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp, .keyDown, .scrollWheel]) { [weak self] in self?.watch($0) }
         if let front = NSWorkspace.shared.frontmostApplication, front.processIdentifier != getpid() { lastApp = front }
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
             guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication, app.processIdentifier != getpid() else { return }
@@ -32,26 +28,6 @@ final class WritingPlugin: NSObject, Plugin {
                 let selected = text ?? found.text ?? ""
                 guard !selected.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return popup.show(message: "Select some text first, then press ⌥ W", near: found.bounds) }
                 popup.show(WritingPopup.Target(app: app, element: found.element, text: selected), near: found.bounds)
-            }
-        }
-    }
-
-    private func watch(_ event: NSEvent) {
-        if event.type == .keyDown, event.cgEvent?.getIntegerValueField(.eventSourceUserData) == hopKeyMark { return }
-        guard event.type == .leftMouseUp else {
-            if event.type == .leftMouseDown { pressedAt = NSEvent.mouseLocation }
-            return button.hide()
-        }
-        let releasedAt = NSEvent.mouseLocation
-        let dragged = hypot(releasedAt.x - pressedAt.x, releasedAt.y - pressedAt.y) > 6
-        guard dragged || event.clickCount >= 2, Setting.selectionButton.isOn, AXIsProcessTrusted(),
-              let app = NSWorkspace.shared.frontmostApplication, app.processIdentifier != getpid() else { return }
-        let pressPoint = CGPoint(x: pressedAt.x, y: (NSScreen.screens.first?.frame.maxY ?? 0) - pressedAt.y)
-        DispatchQueue.global(qos: .userInitiated).async { [self] in
-            let text = Self.selection(in: app, pressedAt: pressPoint).text ?? ""
-            DispatchQueue.main.async { [self] in
-                guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, hypot(NSEvent.mouseLocation.x - releasedAt.x, NSEvent.mouseLocation.y - releasedAt.y) < 20 else { return }
-                button.show(at: releasedAt) { [self] in open() }
             }
         }
     }
@@ -456,50 +432,6 @@ private func clipboardSnapshot() -> [NSPasteboardItem] {
 private func restoreClipboard(_ items: [NSPasteboardItem]) {
     NSPasteboard.general.clearContents()
     NSPasteboard.general.writeObjects(items)
-}
-
-private final class SelectionButton: NSObject {
-    private let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 30, height: 30), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-    private var onClick: (() -> Void)?
-    private var hideTimer: Timer?
-
-    override init() {
-        super.init()
-        panel.level = .popUpMenu
-        panel.backgroundColor = Theme.background
-        panel.hasShadow = true
-        panel.hidesOnDeactivate = false
-        let background = NSView(frame: panel.contentLayoutRect)
-        background.addSubview(Decoration(frame: background.bounds, border: Theme.border))
-        let button = NSButton(frame: background.bounds)
-        button.isBordered = false
-        button.image = NSImage(systemSymbolName: "wand.and.stars", accessibilityDescription: "Write with AI")?
-            .withSymbolConfiguration(.init(pointSize: 14, weight: .semibold))
-        button.contentTintColor = Theme.accent
-        button.toolTip = "Write with AI"
-        button.target = self
-        button.action = #selector(clicked)
-        background.addSubview(button)
-        panel.contentView = background
-    }
-
-    func show(at point: NSPoint, onClick: @escaping () -> Void) {
-        self.onClick = onClick
-        panel.setFrameOrigin(NSPoint(x: point.x + 8, y: point.y + 8))
-        panel.orderFrontRegardless()
-        hideTimer?.invalidate()
-        hideTimer = Timer.scheduledTimer(withTimeInterval: 4, repeats: false) { [weak self] _ in self?.hide() }
-    }
-
-    func hide() {
-        hideTimer?.invalidate()
-        panel.orderOut(nil)
-    }
-
-    @objc private func clicked() {
-        hide()
-        onClick?()
-    }
 }
 
 private final class ChoiceRow: NSView {
