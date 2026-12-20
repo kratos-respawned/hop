@@ -61,7 +61,7 @@ final class WallpapersPlugin: Plugin, Page {
 
     private func problemRow(_ problem: String, section: String) -> Item {
         let why = """
-            Reddit blocks apps from reading it, so Masks reads it every 8 hours in its agents mask, which is signed in to Reddit, and saves the posts for Hop. Its job is called \(RedditLibrary.cron) and needs Masks to be open.
+            Reddit blocks apps from reading it, so Rook reads it every 8 hours in its agents mask, which is signed in to Reddit, and saves the posts for Hop. Its job is called \(RedditLibrary.cron) and needs Rook to be open.
             """
         return Item(title: problem, preview: .rich(NSAttributedString(string: why, attributes: [.font: Theme.font(13), .foregroundColor: Theme.text])),
                     section: section, icon: { tile("exclamationmark.triangle", Theme.accent) })
