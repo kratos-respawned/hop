@@ -1,7 +1,7 @@
 import Foundation
 
-/// Reddit blocks apps from reading it, so Masks reads it on a schedule in its signed-in agents mask and Hop reads what Masks saved.
-enum MasksCron {
+/// Reddit blocks apps from reading it, so Rook reads it on a schedule in its signed-in agents mask and Hop reads what Rook saved.
+enum RookCron {
     struct Entry {
         let attributes: [String: String]
         let text: String
@@ -15,7 +15,7 @@ enum MasksCron {
     }
 
     static func latest(_ name: String) -> Run? {
-        let file = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/masks/crons/\(name)/latest.json")
+        let file = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/rook/crons/\(name)/latest.json")
         guard let json = (try? Data(contentsOf: file)).flatMap({ try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }),
               let ranAt = (json["ranAt"] as? String).flatMap(ISO8601DateFormatter().date(from:)) else { return nil }
         let lists = (json["results"] as? [Any] ?? []).compactMap { $0 as? [[String: Any]] }
@@ -25,8 +25,8 @@ enum MasksCron {
     }
 
     static func problem(_ name: String, _ run: Run?, every hours: Int) -> String? {
-        guard let run else { return "Masks hasn't read Reddit yet. Keep Masks open, its \(name) job runs every \(hours) hours" }
-        guard run.passed || !run.entries.isEmpty else { return "Masks couldn't read Reddit: \(run.failure ?? "its \(name) job failed")" }
+        guard let run else { return "Rook hasn't read Reddit yet. Keep Rook open, its \(name) job runs every \(hours) hours" }
+        guard run.passed || !run.entries.isEmpty else { return "Rook couldn't read Reddit: \(run.failure ?? "its \(name) job failed")" }
         return nil
     }
 }
@@ -54,12 +54,12 @@ final class RedditLibrary {
         guard !isReading else { return }
         isReading = true
         DispatchQueue.global(qos: .utility).async { [self] in
-            let run = MasksCron.latest(Self.cron)
+            let run = RookCron.latest(Self.cron)
             let changed = run?.ranAt != readRun
             let posts = changed ? run.map { Self.posts(in: $0.entries) } : nil
             DispatchQueue.main.async { [self] in
                 isReading = false
-                problem = MasksCron.problem(Self.cron, run, every: 8)
+                problem = RookCron.problem(Self.cron, run, every: 8)
                 guard changed else { return }
                 readRun = run?.ranAt
                 if let posts {
@@ -72,7 +72,7 @@ final class RedditLibrary {
         }
     }
 
-    private static func posts(in entries: [MasksCron.Entry]) -> [(wallpaper: Wallpaper, created: Date, score: Int)] {
+    private static func posts(in entries: [RookCron.Entry]) -> [(wallpaper: Wallpaper, created: Date, score: Int)] {
         var previews: [String: URL] = [:]
         for entry in entries {
             if let src = entry.attributes["src"], let id = imageID(in: src), previews[id] == nil { previews[id] = URL(string: src) }

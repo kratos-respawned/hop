@@ -206,9 +206,9 @@ final class DigestPlugin: Plugin, Page {
     }
 
     private func collectPosts() throws -> (posts: [Post], text: String) {
-        let run = MasksCron.latest(Self.cron)
-        if let problem = MasksCron.problem(Self.cron, run, every: 2) { throw Failure(problem) }
-        guard let run, Date().timeIntervalSince(run.ranAt) < 12 * 3600 else { throw Failure("Masks hasn't read Reddit today. Keep Masks open, its \(Self.cron) job runs every 2 hours") }
+        let run = RookCron.latest(Self.cron)
+        if let problem = RookCron.problem(Self.cron, run, every: 2) { throw Failure(problem) }
+        guard let run, Date().timeIntervalSince(run.ranAt) < 12 * 3600 else { throw Failure("Rook hasn't read Reddit today. Keep Rook open, its \(Self.cron) job runs every 2 hours") }
         var posts: [Post] = []
         var text = ""
         var perSubreddit: [String: Int] = [:]
