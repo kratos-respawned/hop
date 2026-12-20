@@ -15,7 +15,7 @@ The script quits a running Hop, copies `Hop.app` to `~/Applications` and opens i
 
 On first launch Hop walks through setup. It asks for Accessibility (for the hotkeys and Write with AI) and for notifications (for the Metal Manager warning when an app hogs the Mac). Press `⌥ Space` to open Hop and `⌥ V` for clipboard history.
 
-For video downloads, also run `brew install yt-dlp ffmpeg`.
+For video and photo downloads, also run `brew install yt-dlp gallery-dl ffmpeg`.
 
 This build is not notarized by Apple. The script removes the download flag from its own copy, so macOS opens it. If you copy `Hop.app` by hand and macOS refuses to open it, run:
 

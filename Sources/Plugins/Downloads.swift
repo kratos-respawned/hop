@@ -110,6 +110,7 @@ final class DownloadsPlugin: Plugin, SearchProvider, LinkOpener {
     private let folder = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
     private let tools = ["/opt/homebrew/bin", "/usr/local/bin"]
     private lazy var ytDlp = self.tool("yt-dlp")
+    private lazy var galleryDl = self.tool("gallery-dl")
     private lazy var ffmpeg = self.tool("ffmpeg")
     private lazy var ffprobe = self.tool("ffprobe")
     private static let videoSites = ["youtube.com", "youtu.be", "instagram.com", "x.com", "twitter.com", "reddit.com", "vimeo.com",
@@ -144,6 +145,7 @@ final class DownloadsPlugin: Plugin, SearchProvider, LinkOpener {
         guard target.path.hasPrefix("/") else { return fail("The folder must be a full path, like ~/Movies/clips") }
         do { try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true) } catch { return fail(error.localizedDescription) }
         if !login.isEmpty { logins[link] = login }
+        if let code = Self.instagramPost(url) { return startPost(link, code: code, into: target, report: report) }
         if quality == "audio" { return start(link, kind: .audio, quality: Quality.audio[0], into: target, report: report) }
         start(link, kind: .video, quality: Quality.video(height: Int(quality) ?? 1080), into: target, report: report)
     }
@@ -374,6 +376,59 @@ final class DownloadsPlugin: Plugin, SearchProvider, LinkOpener {
         reportNow()
     }
 
+    /// The code of an Instagram post (/p/), which can be a photo or a carousel of photos and videos, not just a reel.
+    private static func instagramPost(_ url: URL) -> String? {
+        guard let host = url.host?.lowercased(), host == "instagram.com" || host.hasSuffix(".instagram.com") else { return nil }
+        let parts = url.pathComponents.filter { $0 != "/" }
+        guard let index = parts.firstIndex(of: "p"), parts.indices.contains(index + 1) else { return nil }
+        return parts[index + 1]
+    }
+
+    /// yt-dlp downloads only video, so a post goes to gallery-dl, which saves every photo and video in it.
+    /// A post with several goes in its own folder; a single one lands next to the other downloads.
+    private func startPost(_ link: String, code: String, into target: URL, report: @escaping (Suite.Progress) -> Void) {
+        guard let galleryDl else {
+            return report(Suite.Progress(state: .failed, failure: "Downloading photo posts needs one more download tool. See INSTALL.md"))
+        }
+        let folder = target.appendingPathComponent("Instagram post [\(code)]", isDirectory: true)
+        let download = Download(url: link, kind: .video, quality: "Post", title: "Instagram post \(code)")
+        downloads.append(download)
+        var files: [URL] = []
+        func progress() -> Suite.Progress {
+            let state: Suite.Progress.State = download.failure != nil ? .failed : download.process?.isRunning == false && download.file != nil ? .done : .running
+            let bytes = files.compactMap { try? $0.resourceValues(forKeys: [.fileSizeKey]).fileSize }.reduce(0, +)
+            return Suite.Progress(state: state, title: download.title, progress: download.progress, file: download.file?.path, bytes: bytes, failure: download.failure)
+        }
+        report(progress())
+        download.process = run(galleryDl, ["-D", folder.path, "-f", "{num:>02}.{extension}", link], login: logins[link], eachLine: { [self] line in
+            // gallery-dl prints each file it saves, and "# " before one it already had.
+            let path = line.hasPrefix("# ") ? String(line.dropFirst(2)) : line
+            guard path.hasPrefix("/") else { return }
+            files.append(URL(fileURLWithPath: path))
+            download.progress = "\(files.count) saved"
+            changed()
+        }) { [self] _, errors in
+            logins[link] = nil
+            let manager = FileManager.default
+            if files.isEmpty {
+                download.failure = errors.split(separator: "\n").last { $0.contains("rror") }.map(String.init) ?? "gallery-dl found nothing to save in \(link)"
+                try? manager.removeItem(at: folder)
+            } else if files.count == 1 {
+                let single = target.appendingPathComponent("Instagram post [\(code)].\(files[0].pathExtension)")
+                try? manager.removeItem(at: single)
+                download.file = (try? manager.moveItem(at: files[0], to: single)).map { single } ?? files[0]
+                if download.file == single { try? manager.removeItem(at: folder) }
+            } else {
+                download.file = folder
+            }
+            download.progress = files.count == 1 ? "1 file" : "\(files.count) files"
+            notify(download)
+            changed()
+            report(progress())
+        }
+        changed()
+    }
+
     private func tool(_ name: String) -> String? { tools.map { $0 + "/" + name }.first(where: FileManager.default.isExecutableFile) }
 
     /// Sites hand out VP9, AV1 or Opus, which QuickTime and phones won't play, so those become h264 and AAC on the Mac's hardware encoder.
@@ -416,7 +471,8 @@ final class DownloadsPlugin: Plugin, SearchProvider, LinkOpener {
             // The cookies reach yt-dlp through a socket, never a file other programs could read, and it writes them back there on exit.
             // Config files and plugins are skipped, since anything could put one there that saves or sends the cookies.
             process.standardInput = FileHandle(fileDescriptor: pair[1], closeOnDealloc: false)
-            process.arguments = ["--ignore-config", "--no-plugin-dirs", "--cookies", "/dev/stdin"] + arguments
+            let safe = tool == galleryDl ? ["--config-ignore"] : ["--ignore-config", "--no-plugin-dirs"]
+            process.arguments = safe + ["--cookies", "/dev/stdin"] + arguments
         }
         var environment = ProcessInfo.processInfo.environment
         environment["PATH"] = (tools + [environment["PATH"] ?? "/usr/bin:/bin"]).joined(separator: ":")

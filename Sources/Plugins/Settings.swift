@@ -30,11 +30,7 @@ struct Setting {
         key: "redditNSFW", title: "Allow NSFW on Reddit",
         detail: "Reddit posts marked NSFW appear in the Wallpapers page.",
         section: "Wallpapers")
-    static let selectionButton = Setting(
-        key: "selectionButton", title: "AI button on selected text",
-        detail: "Shows a small button next to text you select with the mouse in any app. Click it to proofread or rewrite the text with AI.",
-        section: "AI")
-    static let all = [skipCopiedRequests, redditNSFW, selectionButton]
+    static let all = [skipCopiedRequests, redditNSFW]
 }
 
 final class SettingsPlugin: Plugin, Page {
